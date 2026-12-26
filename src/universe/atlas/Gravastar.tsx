@@ -46,7 +46,7 @@ export default function Gravastar({ i }: { i: number }) {
   const mat = useShell(fragment, {})
   useFrame(() => { mat.uniforms.uFade.value = state.k })
   return (
-    <Stop i={i} state={state}>
+    <Stop i={i} state={state} solid={d => Math.min(Math.sqrt(2 * RS * d) * 2.5, R * 0.96) * 0.7}>
       <mesh geometry={sphere()} material={mat} scale={R} renderOrder={6} />
     </Stop>
   )

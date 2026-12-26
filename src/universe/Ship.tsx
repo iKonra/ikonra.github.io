@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { model } from './assets'
 import { J, damp, pose, smooth } from './journey'
-import { U } from './shared'
+import { FRONT, U } from './shared'
 import { compileObject } from './warm'
 
 // La nave acompaña todo el viaje (modelada en Blender). Vive en coordenadas de pantalla: no importa la escala de cada etapa,
@@ -35,6 +35,8 @@ void main(){ float d = length(vUv - .5) * 2.; gl_FragColor = vec4(mix(uColor, ve
 
 const nozzles: [number, number, number, number][] = [[-0.66, -0.02, 1.84, 1], [0.66, -0.02, 1.84, 1], [0, -0.06, 1.88, 0.78]]
 const ORDER = 50
+const layers = new THREE.Layers()
+layers.enable(FRONT)
 const e = new THREE.Euler(), qr = new THREE.Quaternion(), v = new THREE.Vector3()
 
 export default function Ship() {
@@ -56,10 +58,13 @@ export default function Ship() {
         const mat = (me.material as THREE.MeshStandardMaterial).clone()
         // va en la cola transparente para poder dibujarse encima de túneles y nubes, pero es opaca
         mat.transparent = true
+        // three dibuja dos veces lo que es transparente y de doble cara; siendo opaca, con una alcanza (el vidrio sí necesita las dos)
+        mat.forceSinglePass = mat.name !== 'glass'
         mat.envMapIntensity = mat.name === 'glass' ? 2.2 : 1.5
         me.material = mat
         mats.current.push(mat)
         me.renderOrder = ORDER
+        me.layers.enable(FRONT)
         me.frustumCulled = false
       })
       const m = new THREE.AnimationMixer(s)
@@ -143,8 +148,8 @@ export default function Ship() {
       {scene && <primitive object={scene} />}
       {nozzles.map(([x, y, z, s], i) => (
         <group key={i} position={[x, y, z]}>
-          <mesh geometry={fx.cone} material={fx.flames[i]} scale={[s, s, 1]} renderOrder={ORDER + 1} frustumCulled={false} />
-          <mesh geometry={fx.plane} material={fx.glow} scale={s} position={[0, 0, 0.06]} renderOrder={ORDER + 2} frustumCulled={false} />
+          <mesh geometry={fx.cone} material={fx.flames[i]} scale={[s, s, 1]} renderOrder={ORDER + 1} layers={layers} frustumCulled={false} />
+          <mesh geometry={fx.plane} material={fx.glow} scale={s} position={[0, 0, 0.06]} renderOrder={ORDER + 2} layers={layers} frustumCulled={false} />
         </group>
       ))}
     </group>

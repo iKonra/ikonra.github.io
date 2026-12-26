@@ -3,12 +3,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { tex } from './assets'
 import { fsVertex, hash, noise3 } from './glsl'
-import { C, J, pose, smooth, win } from './journey'
+import { C, J, holeAt, pose, smooth } from './journey'
 import { tri } from './Pipeline'
-import { U } from './shared'
+import { U, cover } from './shared'
 import { skyLookup, skyQuaternion } from './Sky'
 import type { Quality } from './quality'
 import { beforeStart, compilePass, gpuDone } from './warm'
+import { N } from './noise'
 
 // Sagitario A*: cada píxel sigue la trayectoria de un rayo de luz en la métrica de Schwarzschild (radio = 1).
 // El cielo, el disco y el título "Proyectos" (que flota detrás) se ven deformados por la gravedad de verdad, sin trucos.
@@ -33,7 +34,7 @@ vec4 diskAt(vec3 p, vec3 v){
   float T = 9., t1 = mod(uTime, T), t2 = mod(uTime + T * .5, T);
   float k = abs(t1 / T * 2. - 1.);
   float a1 = phi + w * t1 * 2.2, a2 = phi + w * t2 * 2.2;
-  float n1 = fbm(vec3(cos(a1) * r * .42, r * 1.7, sin(a1) * r * .42), 4), n2 = fbm(vec3(cos(a2) * r * .42, r * 1.7 + 7., sin(a2) * r * .42), 4);
+  float n1 = tfbm(vec3(cos(a1) * r * .42, r * 1.7, sin(a1) * r * .42), 4), n2 = tfbm(vec3(cos(a2) * r * .42, r * 1.7 + 7., sin(a2) * r * .42), 4);
   float n = mix(n1, n2, k);
   float rings = .5 + .5 * sin(r * 9. + n * 7.);
   float edge = smoothstep(2.5, 3.1, r) * smoothstep(11.5, 6.2, r);
@@ -86,8 +87,8 @@ void main(){
       }
       // halo de polvo tenue cerca del disco
       float rr = length(p.xz);
-      photon += dt * exp(-pow(abs((r - 1.5) * 7.), 2.));
-      glow += dt * exp(-abs(p.y) * 3.2) * smoothstep(12., 3., rr) * smoothstep(1.6, 3., rr) * .011 * T;
+      if(r < 2.2) photon += dt * exp(-pow(abs((r - 1.5) * 7.), 2.));
+      if(abs(p.y) < 3. && rr < 12.) glow += dt * exp(-abs(p.y) * 3.2) * smoothstep(12., 3., rr) * smoothstep(1.6, 3., rr) * .011 * T;
       float za = p.z - uTextPos.z, zb = np.z - uTextPos.z;
       if(za * zb < 0.){
         vec3 x = mix(p, np, za / (za - zb));
@@ -127,6 +128,8 @@ vec4 sharp(vec2 uv){
 }
 void main(){
   vec4 c = sharp(vUv);
+  // dentro del horizonte o detrás del disco no llega luz de atrás: no hay cielo que buscar
+  if(c.a < .002){ oCol = vec4(c.rgb, uA); return; }
   ivec2 sz = textureSize(uRay, 0);
   vec2 sp = vUv * vec2(sz) - .5; ivec2 i = ivec2(floor(sp)); vec2 f = sp - floor(sp);
   vec4 r[4];
@@ -203,7 +206,7 @@ export default function BlackHole({ q, title }: { q: Quality; title: string }) {
       defines: { STEPS: q.holeSteps }, glslVersion: THREE.GLSL3,
       vertexShader: fsVertex, fragmentShader: fragment, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
       uniforms: {
-        uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSkyInv: { value: new THREE.Matrix3() }, uCam: { value: new THREE.Vector3() },
+        uNoise: N, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSkyInv: { value: new THREE.Matrix3() }, uCam: { value: new THREE.Vector3() },
         uTime: U.time, uDisk: { value: 1 }, uTextPos: { value: new THREE.Vector3(0, 2.6, -10) }, uTextSize: { value: new THREE.Vector2(38, 9.5) },
       },
     })
@@ -256,10 +259,11 @@ export default function BlackHole({ q, title }: { q: Quality; title: string }) {
     const me = mesh.current
     if (!me) return
     const t = J.t
-    const a = win(t, 2.42, 2.52, 4.46, 4.56)
+    const a = holeAt(t)
+    cover.hole = p.ready
     me.visible = a > 0.002 && p.ready
     // una pasada en frío apenas compila: deja listos el destino y el título antes de que hagan falta
-    if (!p.ready || (!me.visible && p.warm > 1)) return
+    if (!p.ready || ((!me.visible || cover.full) && p.warm > 1)) return
     p.warm++
     const u = p.mat.uniforms, cam = camera as THREE.PerspectiveCamera
     u.uInvProj.value.copy(cam.projectionMatrixInverse)

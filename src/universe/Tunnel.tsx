@@ -4,8 +4,9 @@ import * as THREE from 'three'
 import { fsVertex, hash, noise3 } from './glsl'
 import { J, pose, smooth } from './journey'
 import { tri } from './Pipeline'
-import { U } from './shared'
+import { FRONT, U, cover } from './shared'
 import { compileObject, started } from './warm'
+import { N } from './noise'
 
 // Los dos grandes saltos: velocidad de la luz hacia el centro de la galaxia y agujero de gusano hacia los mundos.
 // El scroll mueve el túnel: si se detiene a mitad de camino, se queda adentro.
@@ -55,28 +56,34 @@ void main(){
   gl_FragColor = vec4(col, uA);
 }`
 
+const layers = new THREE.Layers()
+layers.enable(FRONT)
+
 export default function Tunnel() {
   const mesh = useRef<THREE.Mesh>(null)
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: fsVertex, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { uTime: U.time, uA: { value: 0 }, uMode: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() }, uTint: U.tint, uTint2: { value: new THREE.Color('#ffb066') } },
+    uniforms: { uNoise: N, uTime: U.time, uA: { value: 0 }, uMode: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() }, uTint: U.tint, uTint2: { value: new THREE.Color('#ffb066') } },
   }), [])
   const ready = useRef(false)
   // es pesado y hace falta enseguida: se compila antes que el resto
   useEffect(() => { void started.then(() => mesh.current && compileObject(mesh.current)).then(() => { ready.current = true }) }, [])
   useFrame(() => {
     const me = mesh.current
+    cover.full = false
     if (!me) return
     const a = smooth(0, 0.85, J.tunnel)
     me.visible = a > 0.002 && ready.current
     if (!me.visible) return
     const u = mat.uniforms
     u.uA.value = a
+    cover.full = a >= 1
     // el agujero de gusano lleva a los mundos y al atlas; la vuelta del atlas es a la velocidad de la luz
     u.uMode.value = J.t > 3.6 && J.t < 9.5 ? 1 : 0
     u.uPhase.value = J.t
     u.uMouse.value.set(-J.mx, -J.my)
     void pose
-  })
-  return <mesh ref={mesh} geometry={tri} material={mat} frustumCulled={false} renderOrder={40} />
+  // antes que los demás: si tapa todo, los otros se enteran en este mismo cuadro
+  }, -6)
+  return <mesh ref={mesh} geometry={tri} material={mat} frustumCulled={false} renderOrder={40} layers={layers} />
 }

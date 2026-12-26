@@ -6,6 +6,7 @@ import { J } from '../journey'
 import { circle, ribbons, ribbonVertex } from '../ribbons'
 import { U } from '../shared'
 import { Halo, Slot, SlotLight, type WorldState } from './common'
+import { N } from '../noise'
 
 // Inti: una estrella azul. El logo (anillo blanco y ocho rayos) es una megaestructura que la rodea,
 // y los cinco planetas en órbita son los cinco clientes del primer mes.
@@ -68,8 +69,8 @@ export default function Inti({ detail }: { detail: number }) {
     const k = { value: 0 }
     return {
       k,
-      star: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: star, uniforms: { uTime: U.time, uOct: { value: detail } } }),
-      corona: { uTime: U.time, uK: { value: 0.5 } },
+      star: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: star, uniforms: { uNoise: N, uTime: U.time, uOct: { value: detail } } }),
+      corona: { uNoise: N, uTime: U.time, uK: { value: 0.5 } },
       ring: new THREE.TorusGeometry(1.02, 0.085, 28, 128),
       ray: rayGeometry(0.92, 0.105),
       white: new THREE.MeshPhysicalMaterial({ color: '#f7f8fc', roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12, emissive: '#e6efff', emissiveIntensity: 0.6 }),

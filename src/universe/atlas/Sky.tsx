@@ -2,13 +2,14 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { fsVertex, hash, noise3 } from '../glsl'
-import { J, T } from '../journey'
+import { J, inAtlas } from '../journey'
 import { tri } from '../Pipeline'
 import { U, mulberry } from '../shared'
 import type { Quality } from '../quality'
 import { compilePass, started } from '../warm'
 import { atlasSky, equirect } from './glsl'
 import { atlasViews } from './layout'
+import { N } from '../noise'
 
 // El cielo del atlas: una nebulosa que se calcula una sola vez en la GPU (en pasadas chicas, una por frame) y queda en una
 // textura equirectangular. Cada rincón del cielo tiene su paleta: detrás de cada objeto hay una nebulosa distinta.
@@ -18,12 +19,12 @@ import { atlasViews } from './layout'
 export const AS = {
   uAtlasSky: { value: null as THREE.Texture | null },
   uSkyDetail: { value: 1 },
+  uNoise: N,
+  /** Un objeto que tapa el cielo del todo: cámara menos su centro, y hasta qué distancia de su centro tapa. Ahí la cúpula no se calcula. */
+  uBlind: { value: new THREE.Vector4() },
   /** Hacia dónde mira la portada: ahí están los pilares de polvo. */
   uPortal: { value: atlasViews[0].clone() },
 }
-
-/** Está la cámara en el atlas. */
-export const inAtlas = (t: number) => t >= T.atlas - 1e-4 && t < T.atlasOut
 
 const noise = /* glsl */ `
 varying vec2 vUv; uniform sampler2D uWx, uWy; uniform float uWarp, uFreq, uRidge; uniform vec3 uOff; uniform int uOct;
@@ -114,11 +115,15 @@ const domeVertex = /* glsl */ `
 varying vec3 vDir;
 void main(){ vDir = position; vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); gl_Position = p.xyww; }`
 const domeFragment = /* glsl */ `
-uniform float uI; varying vec3 vDir;
+uniform float uI; uniform vec4 uBlind; varying vec3 vDir;
 ${hash}
 ${noise3}
 ${atlasSky}
-void main(){ gl_FragColor = vec4(atlasSkyAt(normalize(vDir)) * uI, 1.); }`
+void main(){
+  vec3 d = normalize(vDir);
+  if(uBlind.w > 0. && length(uBlind.xyz + d * max(-dot(uBlind.xyz, d), 0.)) < uBlind.w){ gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  gl_FragColor = vec4(atlasSkyAt(d) * uI, 1.);
+}`
 
 // Estrellas brillantes: núcleo, halo y los seis destellos del espejo hexagonal (más dos chicos horizontales)
 const starVertex = /* glsl */ `
@@ -151,7 +156,7 @@ void main(){
 }`
 
 export default function AtlasSky({ q }: { q: Quality }) {
-  const { gl, camera, viewport, invalidate } = useThree()
+  const { gl, camera, size, invalidate } = useThree()
   const root = useRef<THREE.Group>(null)
   const baked = useRef(0)
 
@@ -162,7 +167,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
     out.texture.wrapS = THREE.RepeatWrapping
     const tmp = maps.map(() => new THREE.WebGLRenderTarget(W, H, { ...opt, format: THREE.RedFormat }))
     const common = { vertexShader: fsVertex, depthTest: false, depthWrite: false, blending: THREE.NoBlending } as const
-    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uOct: { value: 5 } } })
+    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uNoise: N, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uOct: { value: 5 } } })
     const cm = new THREE.ShaderMaterial({
       ...common, fragmentShader: compose,
       uniforms: {
@@ -179,7 +184,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
   }, [q.bigTex])
 
   const dome = useMemo(() => new THREE.ShaderMaterial({
-    vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false,
     uniforms: { ...AS, uI: { value: 0 } },
   }), [])
 
@@ -220,6 +225,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
     return () => { p.out.dispose(); p.tmp.forEach(t => t.dispose()); p.nm.dispose(); p.cm.dispose() }
   }, [p, gl, invalidate])
 
+  useFrame(() => { AS.uBlind.value.w = 0 }, -6)
   useFrame(() => {
     // un mapa por frame, para no trabar la página
     if (p.ready && baked.current <= maps.length) {
@@ -253,13 +259,12 @@ export default function AtlasSky({ q }: { q: Quality }) {
     g.position.copy(camera.position)
     dome.uniforms.uI.value = 1 - J.tunnel * 0.6
     stars.m.uniforms.uI.value = 1 - J.tunnel
-    stars.m.uniforms.uScale.value = Math.min(1.2, Math.max(0.7, window.innerHeight / 900))
-    void viewport
+    stars.m.uniforms.uScale.value = Math.min(1.2, Math.max(0.7, size.height / 900))
   })
 
   return (
     <group ref={root} visible={false}>
-      <mesh material={dome} renderOrder={-19} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
+      <mesh material={dome} renderOrder={90} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
       <points geometry={stars.g} material={stars.m} renderOrder={-18.5} frustumCulled={false} />
     </group>
   )

@@ -44,6 +44,8 @@ export const J = {
   /** Cuántas veces se cerró el bucle. */
   loops: 0,
   narrow: false,
+  /** Alto del lienzo en px. En el celular no es innerHeight: no cambia cuando se esconde la barra del navegador. */
+  h: 0,
   /** Modo explorar: giro libre de la cámara (radianes). */
   yaw: 0, pitch: 0, yawT: 0, pitchT: 0,
   explore: false,
@@ -67,10 +69,15 @@ export const J = {
 export const GALAXIES = 5
 export const beacon = { x: 0, y: 0, k: 0 }
 
+/** Scroll de la página. Se guarda al scrollear en vez de leer `scrollY` en cada cuadro: esa lectura obliga al navegador
+ *  a recalcular el diseño de toda la página si algo cambió, y acá siempre cambió algo. */
+export const page = { y: scrollY }
+addEventListener('scroll', () => { page.y = scrollY }, { passive: true })
+
 /** Golpe en el espacio: onda de choque en ese punto de la pantalla. */
 export function strike(clientX: number, clientY: number) {
   J.hit.x = clientX / innerWidth
-  J.hit.y = 1 - clientY / innerHeight
+  J.hit.y = 1 - clientY / (J.h || innerHeight)
   J.hit.age = 0
 }
 /** La galaxia explota y se rearma como otro tipo. */
@@ -197,6 +204,10 @@ export const tunnelAt = (t: number) => Math.max(
   win(t, 2.14, 2.44, 2.56, 2.86), win(t, 4.04, 4.3, 4.66, 4.96),
   win(t, T.atlas - 0.07, T.atlas - 0.022, T.atlas + 0.016, T.atlas + 0.05), win(t, T.atlasOut - 0.055, T.atlasOut - 0.018, T.atlasOut + 0.02, T.atlasOut + 0.06),
 )
+
+/** Presencia del agujero negro (en 1 tapa todo el fondo) y tramo del atlas, que tiene su propio cielo. */
+export const holeAt = (t: number) => win(t, 2.42, 2.52, 4.46, 4.56)
+export const inAtlas = (t: number) => t >= T.atlas - 1e-4 && t < T.atlasOut
 
 /** Distancia a la Tierra (en años luz) según el punto del viaje: escala logarítmica entre hitos reales. */
 const LY_KM = 9.4607e12

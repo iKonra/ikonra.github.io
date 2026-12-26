@@ -7,6 +7,7 @@ import { C, J, win } from './journey'
 import { U, mulberry } from './shared'
 import { Halo } from './worlds/common'
 import type { Quality } from './quality'
+import { N } from './noise'
 
 // El cinturón de Kuiper: rocas modeladas en Blender (una sola textura horneada para todas) y un cometa que lo cruza.
 
@@ -36,7 +37,7 @@ function Comet() {
   const root = useRef<THREE.Group>(null), tails = useRef<THREE.Group>(null)
   const m = useMemo(() => {
     const k = { value: 0 }
-    const t = (ion: number) => new THREE.ShaderMaterial({ vertexShader: uvVertex, fragmentShader: tail, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.time, uK: k, uIon: { value: ion } } })
+    const t = (ion: number) => new THREE.ShaderMaterial({ vertexShader: uvVertex, fragmentShader: tail, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNoise: N, uTime: U.time, uK: k, uIon: { value: ion } } })
     const g = new THREE.PlaneGeometry(1, 1, 1, 1)
     g.translate(0.5, 0, 0)
     return { k, a: t(0), b: t(1), g, coma: { uK: k } }

@@ -7,6 +7,7 @@ import { tri } from './Pipeline'
 import { U } from './shared'
 import type { Quality } from './quality'
 import { compilePass, started } from './warm'
+import { N } from './noise'
 
 // Telones de la nebulosa: cada uno es una imagen procedural con mucho detalle que se calcula una sola vez (en la GPU, al cargar)
 // y después se dibuja como un plano a distinta profundidad. La cámara los atraviesa uno por uno: paralaje de verdad.
@@ -80,17 +81,31 @@ const maps: { warp: number; freq: number; swirl: number; oct: number; ridge: num
   { warp: 1, freq: 1.7, swirl: 0, oct: 5, ridge: 0, off: s => [5, 5, s + 2] },
 ]
 
+// Todos los telones en una sola pasada: como son planos paralelos, cada píxel calcula dónde los corta su rayo, los suma de adelante
+// hacia atrás y se detiene cuando ya no se ve nada más. Dibujados por separado eran varias pantallas enteras de mezcla.
 const vertex = /* glsl */ `
-varying vec2 vUv; varying float vZ;
-void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; gl_Position = projectionMatrix * mv; }`
-const fragment = /* glsl */ `
-uniform sampler2D uMap; uniform float uFade, uTime, uGain; varying vec2 vUv; varying float vZ;
+uniform mat4 uInvProj; uniform mat3 uCamRot; varying vec3 vRay;
+void main(){ vec4 v = uInvProj * vec4(position.xy, 1., 1.); vRay = uCamRot * (v.xyz / -v.z); gl_Position = vec4(position.xy, 1., 1.); }`
+const fragment = (n: number) => /* glsl */ `
+uniform sampler2D uMap[${n}]; uniform vec4 uPlane[${n}]; uniform vec3 uLook[${n}]; uniform vec3 uCam; uniform float uFade, uTime, uPx; varying vec3 vRay;
 void main(){
-  // respira: una deformación lentísima
-  vec2 u = vUv + vec2(sin(uTime * .05 + vUv.y * 7.), cos(uTime * .043 + vUv.x * 6.)) * .0035;
-  vec4 t = texture2D(uMap, u);
-  float k = uFade * smoothstep(.6, 7.5, vZ);
-  gl_FragColor = vec4(t.rgb * k * uGain, t.a * k);
+  vec4 sum = vec4(0.);
+${Array.from({ length: n }, (_, k) => n - 1 - k).map(i => /* glsl */ `
+  {
+    // uPlane: centro y tamaño; uLook: coseno y seno del giro, intensidad. El rayo avanza 1 por unidad de profundidad.
+    vec4 P = uPlane[${i}]; vec3 L = uLook[${i}];
+    float z = (P.z - uCam.z) / vRay.z;
+    vec2 q = (uCam.xy + vRay.xy * z - P.xy) / P.w;
+    q = vec2(q.x * L.x + q.y * L.y, q.y * L.x - q.x * L.y);
+    if(sum.a < .997 && z > .6 && max(abs(q.x), abs(q.y)) < .5){
+      vec2 uv = q + .5;
+      // respira: una deformación lentísima
+      uv += vec2(sin(uTime * .05 + uv.y * 7.), cos(uTime * .043 + uv.x * 6.)) * .0035;
+      vec4 t = textureLod(uMap[${i}], uv, log2(max(z * uPx / P.w, 1e-6))) * uFade * smoothstep(.6, 7.5, z) * (1. - sum.a);
+      sum += vec4(t.rgb * L.z, t.a);
+    }
+  }`).join('')}
+  gl_FragColor = sum;
 }`
 
 /** x, y, z relativos al centro de la nebulosa; tamaño; hueco central; giro; intensidad. */
@@ -105,7 +120,7 @@ const layers = [
 
 export default function NebulaLayers({ q }: { q: Quality }) {
   const { gl, invalidate } = useThree()
-  const group = useRef<THREE.Group>(null)
+  const mesh = useRef<THREE.Mesh>(null)
   const baked = useRef(0)
   const list = useMemo(() => (q.gas >= 7 ? layers : layers.filter((_, i) => i % 2 === 0)), [q.gas])
 
@@ -113,22 +128,26 @@ export default function NebulaLayers({ q }: { q: Quality }) {
     const S = q.bigTex ? 1024 : 512
     const rts = list.map(() => {
       const rt = new THREE.WebGLRenderTarget(S, S, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, type: THREE.HalfFloatType })
-      rt.texture.anisotropy = 4
       return rt
     })
-    const mats = list.map((l, i) => new THREE.ShaderMaterial({
-      vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide,
-      uniforms: { uMap: { value: rts[i].texture }, uFade: { value: 0 }, uTime: U.time, uGain: { value: l.gain } },
-    }))
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: vertex, fragmentShader: fragment(list.length), transparent: true, depthWrite: false, premultipliedAlpha: true,
+      uniforms: {
+        uMap: { value: rts.map(t => t.texture) }, uFade: { value: 0 }, uTime: U.time, uPx: { value: 1 },
+        uPlane: { value: list.map(l => new THREE.Vector4(C.nebula.x + l.x, C.nebula.y + l.y, C.nebula.z - 6 + l.z, l.s)) },
+        uLook: { value: list.map(l => new THREE.Vector3(Math.cos(l.rot), Math.sin(l.rot), l.gain)) },
+        uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uCam: { value: new THREE.Vector3() },
+      },
+    })
     const tmp = maps.map(() => new THREE.WebGLRenderTarget(S, S, { depthBuffer: false, format: THREE.RedFormat, type: THREE.HalfFloatType }))
     const warp = { uWx: { value: tmp[0].texture }, uWy: { value: tmp[1].texture }, uScale: { value: 4 } }
     const common = { vertexShader: fsVertex, depthTest: false, depthWrite: false, blending: THREE.NoBlending } as const
-    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { ...warp, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uSwirl: { value: 0 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uLac: { value: new THREE.Vector2() }, uOct: { value: 5 } } })
+    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uNoise: N, ...warp, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uSwirl: { value: 0 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uLac: { value: new THREE.Vector2() }, uOct: { value: 5 } } })
     const cm = new THREE.ShaderMaterial({ ...common, fragmentShader: compose, uniforms: { ...warp, uHole: { value: 0 }, uBack: { value: 0 }, uN: { value: tmp[2].texture }, uR: { value: tmp[3].texture }, uF: { value: tmp[4].texture }, uD: { value: tmp[5].texture } } })
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(tri, nm)
     quad.frustumCulled = false
     scene.add(quad)
-    return { rts, tmp, mats, nm, cm, quad, scene, cam, ready: false }
+    return { S, rts, tmp, mat, nm, cm, quad, scene, cam, ready: false }
   }, [list, q.bigTex])
 
   useEffect(() => {
@@ -137,10 +156,10 @@ export default function NebulaLayers({ q }: { q: Quality }) {
       p.quad.material = m as THREE.Material
       return compilePass(gl, p.scene, p.cam, t as THREE.WebGLRenderTarget)
     }))).then(() => { p.ready = true; invalidate() })
-    return () => { [...p.rts, ...p.tmp].forEach(r => r.dispose()); p.mats.forEach(m => m.dispose()); p.nm.dispose(); p.cm.dispose() }
+    return () => { [...p.rts, ...p.tmp].forEach(r => r.dispose()); p.mat.dispose(); p.nm.dispose(); p.cm.dispose() }
   }, [p, gl, invalidate])
 
-  useFrame(() => {
+  useFrame(({ camera, size, viewport }) => {
     // un telón por frame, para no trabar la carga
     if (baked.current < list.length && p.ready) {
       const i = baked.current++
@@ -171,21 +190,19 @@ export default function NebulaLayers({ q }: { q: Quality }) {
       if (baked.current === list.length) p.tmp.forEach(t => t.dispose())
       else invalidate()
     }
-    const g = group.current
-    if (!g) return
+    const me = mesh.current
+    if (!me) return
     const f = win(J.t, 0.38, 0.95, 2.3, 2.5)
-    g.visible = f > 0.002
-    if (!g.visible) return
-    p.mats.forEach(m => { m.uniforms.uFade.value = f })
+    me.visible = f > 0.002
+    if (!me.visible) return
+    const u = p.mat.uniforms, cam = camera as THREE.PerspectiveCamera
+    u.uFade.value = f
+    u.uInvProj.value.copy(cam.projectionMatrixInverse)
+    u.uCamRot.value.setFromMatrix4(cam.matrixWorld)
+    u.uCam.value.copy(cam.position)
+    // cuántos texels por unidad de profundidad abarca un píxel, para un telón de tamaño 1
+    u.uPx.value = (p.S * 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / (size.height * viewport.dpr)
   })
 
-  return (
-    <group ref={group}>
-      {list.map((l, i) => (
-        <mesh key={i} material={p.mats[i]} position={[C.nebula.x + l.x, C.nebula.y + l.y, C.nebula.z - 6 + l.z]} rotation={[0, 0, l.rot]} scale={l.s} renderOrder={1 + i * 0.01} frustumCulled={false}>
-          <planeGeometry args={[1, 1]} />
-        </mesh>
-      ))}
-    </group>
-  )
+  return <mesh ref={mesh} geometry={tri} material={p.mat} renderOrder={1} frustumCulled={false} />
 }

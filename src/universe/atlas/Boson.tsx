@@ -13,10 +13,6 @@ const fragment = /* glsl */ `
 uniform float uFade, uTime;
 varying vec3 vW, vC;
 ${skyHead}
-vec3 phaseColor(float x){
-  // turquesa → violeta → magenta → dorado
-  return .52 + .48 * cos(6.2832 * (x + vec3(.47, .67, .87)));
-}
 void main(){
   vec3 rd = normalize(vW - cameraPosition), o = cameraPosition - vC;
   float b; vec3 d = bend(o, rd, .1, ${R.toFixed(1)} * .92, b);
@@ -27,20 +23,22 @@ void main(){
     float sq = sqrt(h), t0 = max(-B - sq, 0.), t1 = -B + sq;
     if(t1 > 0.){
       float dt = (t1 - t0) / float(STEPS), j = hash21(gl_FragCoord.xy + fract(uTime) * 17.);
-      float cr = cos(uTime * .11), sr = sin(uTime * .11), w = uTime * 1.25, cw = cos(w), sw = sin(w);
+      float cr = cos(uTime * .11), sr = sin(uTime * .11), ca = cos(uTime * .7), sa = sin(uTime * .7);
+      // turquesa → violeta → magenta → dorado: la paleta es un coseno de la fase, así que alcanza con proyectar ψ (sin arcotangentes)
+      vec3 ph = 6.2832 * vec3(.47, .67, .87) + uTime * 1.25, pc = cos(ph), ps = sin(ph);
       for(int i = 0; i < STEPS; i++){
         vec3 p = o + rd * (t0 + (float(i) + j) * dt);
         p.xz = mat2(cr, -sr, sr, cr) * p.xz;
         p.xy = mat2(.92, -.39, .39, .92) * p.xy;
-        float r = length(p) + 1e-4, ct = p.y / r, st2 = 1. - ct * ct, phi = atan(p.z, p.x);
+        vec3 p2 = p * p; float r2 = p2.x + p2.y + p2.z + 1e-6, r = sqrt(r2);
         float kr = 2.95 * r;
-        float radial = sin(kr) / kr * exp(-r * r / 7.5);
+        float radial = sin(kr) / kr * exp(-r2 / 7.5);
         // un modo con simetría de eje y otro que rota: la superposición dibuja anillos y lóbulos
-        vec2 m2 = vec2(cos(2. * phi - uTime * .7), sin(2. * phi - uTime * .7));
-        vec2 psi = radial * (vec2(3. * ct * ct - 1., 0.) * .5 + st2 * m2 * .95);
-        psi = vec2(psi.x * cw - psi.y * sw, psi.x * sw + psi.y * cw);
-        float rho = dot(psi, psi);
-        em += phaseColor(atan(psi.y, psi.x) / 6.2832) * rho * dt;
+        // (el ángulo doble sale de x² − z² y 2xz)
+        float C = p2.x - p2.z, S = 2. * p.x * p.z;
+        vec2 psi = radial / r2 * vec2(1.5 * p2.y - .5 * r2 + .95 * (C * ca + S * sa), .95 * (S * ca - C * sa));
+        float amp = length(psi);
+        em += (.52 * amp + .48 * (psi.x * pc - psi.y * ps)) * amp * dt;
       }
     }
   }
@@ -54,7 +52,7 @@ export default function Boson({ i, q }: { i: number; q: Quality }) {
   const mat = useShell(fragment, {}, { STEPS: q.detail >= 5 ? 44 : 26 })
   useFrame(() => { mat.uniforms.uFade.value = state.k })
   return (
-    <Stop i={i} state={state}>
+    <Stop i={i} state={state} solid={() => R * 0.7}>
       <mesh geometry={sphere()} material={mat} scale={R} renderOrder={6} />
     </Stop>
   )

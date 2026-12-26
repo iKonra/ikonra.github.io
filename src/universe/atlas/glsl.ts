@@ -41,7 +41,7 @@ vec3 pillarsOver(vec3 d, vec3 col){
   // bordes ondulados: se deforma el plano antes de medir la forma
   vec2 pw = p + vec2(fbm(vec3(p * 3.4, 1.1), 3), fbm(vec3(p * 3.4, 7.3), 3)) * .075;
   float big = fbm(vec3(p * 6., 3.7), 4);
-  float fine = vnoise(vec3(p * 36., 1.3)) * .62 + vnoise(vec3(p * 92., 7.7)) * .38;
+  float fine = tnoise(vec3(p * 36., 1.3)) * .62 + tnoise(vec3(p * 92., 7.7)) * .38;
   float s0 = pillarShape(pw), e = .004;
   vec2 n = normalize(vec2(pillarShape(pw + vec2(e, 0.)) - s0, pillarShape(pw + vec2(0., e)) - s0) + 1e-6);
   float lit = clamp(dot(n, normalize(vec2(.25, 1.))), 0., 1.);
@@ -80,7 +80,7 @@ vec3 atlasSkyAt(vec3 d){
   vec3 col = b.rgb;
   if(uSkyDetail > .5){
     // detalle fino: el horneado alcanza para las formas, no para los filamentos
-    float n = vnoise(d * 150.) * .62 + vnoise(d * 330. + 7.) * .38;
+    float n = tnoise(d * 150.) * .62 + tnoise(d * 330. + 7.) * .38;
     float edge = b.a * (1. - b.a) * 4.;
     col *= max(1. + n * (.38 + edge * 1.1), 0.);
   }
