@@ -58,6 +58,8 @@ export default function Ship() {
         const mat = (me.material as THREE.MeshStandardMaterial).clone()
         // va en la cola transparente para poder dibujarse encima de túneles y nubes, pero es opaca
         mat.transparent = true
+        // three dibuja dos veces lo que es transparente y de doble cara; siendo opaca, con una alcanza (el vidrio sí necesita las dos)
+        mat.forceSinglePass = mat.name !== 'glass'
         mat.envMapIntensity = mat.name === 'glass' ? 2.2 : 1.5
         me.material = mat
         mats.current.push(mat)
