@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import Lenis from 'lenis'
 import { isLite, prefersReducedMotion } from '../lib/perf'
 import { setLenis } from '../lib/scroll'
+import { page } from '../universe/state'
 
 /** Scroll suave global. Se monta una sola vez en App. En equipos lentos o con "reducir movimiento" se usa el scroll nativo. */
 export function useLenis() {
@@ -10,6 +11,8 @@ export function useLenis() {
     const lenis = new Lenis()
     let raf = requestAnimationFrame(function tick(time) {
       lenis.raf(time)
+      // el evento de scroll llega recién en el próximo cuadro
+      if (lenis.isScrolling === 'smooth') page.y = lenis.animatedScroll
       raf = requestAnimationFrame(tick)
     })
     setLenis(lenis)

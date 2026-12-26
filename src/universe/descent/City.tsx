@@ -1,10 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { hash, noise3 } from '../glsl'
 import { J, smooth } from '../journey'
 import type { Quality } from '../quality'
-import { U, mulberry } from '../shared'
+import { U, cover, mulberry } from '../shared'
 import { N } from '../noise'
 
 // La ciudad de noche, en metros y en manzanas de 120 m como las de acá: calles con faroles, casas bajas, algunas torres,
@@ -475,6 +475,7 @@ export default function City({ q }: { q: Quality }) {
     }
   }, [q])
 
+  useEffect(() => { cover.city = true; return () => { cover.city = false } }, [])
   useFrame(({ size, viewport, camera }) => {
     const g = root.current
     if (!g) return

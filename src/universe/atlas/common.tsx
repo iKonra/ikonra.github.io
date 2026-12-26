@@ -2,11 +2,11 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { hash, noise3 } from '../glsl'
-import { ATLAS_STEP, J, atlasStop, smooth } from '../journey'
+import { ATLAS_STEP, J, atlasStop, inAtlas, smooth } from '../journey'
 import { U } from '../shared'
 import { atlasSky, lens, shellVertex } from './glsl'
 import { atlasPos } from './layout'
-import { AS, inAtlas } from './Sky'
+import { AS } from './Sky'
 
 /** Presencia de un objeto: `k` sube al acercarse a su parada; `d` es la distancia en paradas. */
 export type StopState = { k: number; d: number }

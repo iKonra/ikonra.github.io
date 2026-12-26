@@ -12,7 +12,8 @@ import * as THREE from 'three'
 type Ctx = { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }
 let ctx: Ctx | null = null
 // mismo tipo de destino que la escena: si no, sería otra variante del programa
-const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })
+let tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })
+export function warmTarget(o: THREE.RenderTargetOptions) { tiny.dispose(); tiny = new THREE.WebGLRenderTarget(4, 4, o) }
 let open!: () => void, go!: () => void
 const hasContext = new Promise<void>(r => { open = r })
 /** Se cumple cuando ya se puede dibujar el inicio. */

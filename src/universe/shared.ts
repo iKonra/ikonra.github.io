@@ -12,6 +12,13 @@ export const U = {
   pr: { value: 1 },
 }
 
+/** Capa de lo que va por delante de todo: túnel, nubes y nave. */
+export const FRONT = 1
+/** `full`: el túnel o las nubes tapan la pantalla entera; el resto de la escena no se dibuja, porque no se vería.
+ *  `hole`: el agujero negro ya puede dibujarse (y entonces también tapa el cielo, que él mismo redibuja curvado).
+ *  `city`: la ciudad está montada (con "reducir movimiento" no existe) y su cielo reemplaza al otro. */
+export const cover = { full: false, hole: false, city: false }
+
 /** Números al azar repetibles: la escena es siempre la misma. */
 export function mulberry(a: number) {
   return () => {

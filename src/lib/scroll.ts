@@ -1,5 +1,5 @@
 import type Lenis from 'lenis'
-import { J, T, layout, scrollToT } from '../universe/state'
+import { J, T, layout, page, scrollToT } from '../universe/state'
 import { pilotFlag } from './flags'
 import { prefersReducedMotion } from './perf'
 import { onTick, shiftTicker } from './ticker'
@@ -14,6 +14,7 @@ const inOut = (x: number) => (x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x 
 function jump(y: number) {
   if (lenis) lenis.scrollTo(y, { immediate: true, force: true })
   else scrollTo({ top: y, behavior: 'instant' })
+  page.y = Math.min(Math.max(y, 0), layout.max)
 }
 
 export function travelTo(y: number, instant = false) {
@@ -82,7 +83,7 @@ export function watchLoop() {
   addEventListener('touchmove', touch, { passive: true })
   addEventListener('keydown', keys)
   const off = onTick(v => {
-    if (!layout.loop || J.force !== null || scrollY < layout.max - 3 || v < T.end - 0.015 || J.raw < T.end - 0.015) return
+    if (!layout.loop || J.force !== null || page.y < layout.max - 3 || v < T.end - 0.015 || J.raw < T.end - 0.015) return
     if (!raf && performance.now() - touched > 5000) return
     jump(0)
     pos = 0

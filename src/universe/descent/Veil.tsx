@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { fsVertex, hash, noise3 } from '../glsl'
 import { J, win } from '../journey'
 import { tri } from '../Pipeline'
-import { U } from '../shared'
+import { FRONT, U, cover } from '../shared'
 import { compileObject, started } from '../warm'
 import { N } from '../noise'
 
@@ -38,6 +38,9 @@ void main(){
   gl_FragColor = vec4(col, a);
 }`
 
+const layers = new THREE.Layers()
+layers.enable(FRONT)
+
 export default function Veil() {
   const mesh = useRef<THREE.Mesh>(null)
   const ready = useRef(false)
@@ -53,8 +56,10 @@ export default function Veil() {
     me.visible = a > 0.002 && ready.current
     if (!me.visible) return
     mat.uniforms.uA.value = a
+    if (a >= 1) cover.full = true
     mat.uniforms.uPhase.value = (J.raw - 14.5) * 2.6
     mat.uniforms.uMouse.value.set(-J.mx, -J.my)
-  })
-  return <mesh ref={mesh} geometry={tri} material={mat} frustumCulled={false} renderOrder={38} visible={false} />
+  // después del túnel (que borra la marca) y antes que el resto
+  }, -5)
+  return <mesh ref={mesh} geometry={tri} material={mat} frustumCulled={false} renderOrder={38} visible={false} layers={layers} />
 }

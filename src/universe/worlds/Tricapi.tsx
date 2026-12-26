@@ -23,7 +23,7 @@ ${noise3}
 ${noiseGrad}
 void main(){
   vec3 n = normalize(vN), V = normalize(cameraPosition - vW), p = normalize(vL);
-  float h = fbm(p * 1.6 + 4., uOct + 2), land = smoothstep(-.03, .05, h);
+  float h = xfbm(p * 1.6 + 4., uOct + 2), land = smoothstep(-.03, .05, h);
   float det = fbm(p * 11., uOct);
   // relieve
   if(land > .001) n = normalize(n - fbmGrad(p * 7., 3).xyz * (.02 * 2.4) * land);

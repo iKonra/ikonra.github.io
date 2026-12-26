@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { bin, tex } from './assets'
 import { starColor } from './glsl'
-import { J, damp, pose, smooth, win } from './journey'
+import { J, damp, holeAt, inAtlas, pose, smooth, win } from './journey'
+import { cover } from './shared'
 import type { Quality } from './quality'
 
 // El cielo real: la Vía Láctea medida por Gaia (mapa de NASA SVS), las 8.777 estrellas a simple vista del catálogo de Yale
@@ -29,6 +30,7 @@ function skyTurn(t: number, out: THREE.Quaternion) {
 
 const domeVertex = /* glsl */ `
 varying vec3 vDir;
+// queda justo en el plano lejano: se dibuja después de lo opaco y solo donde no hay nada adelante
 void main(){ vDir = position; vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); gl_Position = p.xyww; }`
 
 export const skyLookup = /* glsl */ `
@@ -96,12 +98,13 @@ void main(){
 }`
 
 export default function Sky({ q }: { q: Quality }) {
-  const { camera, viewport } = useThree()
+  const { camera, viewport, size } = useThree()
+  const domeRef = useRef<THREE.Mesh>(null), starsRef = useRef<THREE.Points>(null), linesRef = useRef<THREE.LineSegments>(null)
   const root = useRef<THREE.Group>(null)
 
   const m = useMemo(() => {
     const dome = new THREE.ShaderMaterial({
-      vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false, depthTest: false,
+      vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false,
       uniforms: { uMap: { value: tex(q.bigTex ? 'milkyway-4k.webp' : 'milkyway-2k.webp', { mip: false, aniso: 1 }) }, uI: { value: 0 }, uTint: { value: new THREE.Color() }, uHaze: { value: 1 } },
     })
     const stars = new THREE.ShaderMaterial({
@@ -168,7 +171,7 @@ export default function Sky({ q }: { q: Quality }) {
     const s = m.stars.uniforms, d = m.dome.uniforms, l = m.lines.uniforms
     s.uTime.value += dt
     s.uPR.value = viewport.dpr
-    s.uScale.value = Math.min(1.15, Math.max(0.75, window.innerHeight / 900))
+    s.uScale.value = Math.min(1.15, Math.max(0.75, size.height / 900))
     // dentro de los túneles el cielo se apaga
     const open = 1 - J.tunnel
     // el agujero negro dibuja su propio cielo curvado: ahí las estrellas sueltas se apagan
@@ -180,14 +183,18 @@ export default function Sky({ q }: { q: Quality }) {
     d.uTint.value.copy(pose.tint)
     const want = win(J.t, 11.5, 12.1, 13, 13.6) * 0.2 + win(J.t, 13.7, 14, 14.1, 14.4) * 0.11
     l.uI.value = damp(l.uI.value, want, 3, dt)
+    // lo que tapa otro cielo, o no brilla, no se dibuja
+    if (domeRef.current) domeRef.current.visible = !(atlas || inAtlas(J.t)) && !(cover.hole && holeAt(J.t) >= 1) && !(cover.city && J.raw >= 15.3 && J.raw < 18.05)
+    if (starsRef.current) starsRef.current.visible = s.uI.value > 1e-4
+    if (linesRef.current) linesRef.current.visible = l.uI.value > 1e-4
     l.uReveal.value = damp(l.uReveal.value, J.t > 11.5 ? 1.2 : 0, 0.8, dt)
   })
 
   return (
     <group ref={root}>
-      <mesh material={m.dome} renderOrder={-20} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
-      <points geometry={geo.stars} material={m.stars} renderOrder={-18} frustumCulled={false} />
-      <lineSegments geometry={geo.lines} material={m.lines} renderOrder={-17} frustumCulled={false} />
+      <mesh ref={domeRef} material={m.dome} renderOrder={90} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
+      <points ref={starsRef} geometry={geo.stars} material={m.stars} renderOrder={-18} frustumCulled={false} />
+      <lineSegments ref={linesRef} geometry={geo.lines} material={m.lines} renderOrder={-17} frustumCulled={false} />
     </group>
   )
 }

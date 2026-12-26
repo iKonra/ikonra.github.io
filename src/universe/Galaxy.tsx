@@ -57,10 +57,15 @@ void shapeOf(float k, out vec3 p, out vec3 c){
 }
 void main(){
   vec3 pa, ca, pb, cb;
-  shapeOf(uFrom, pa, ca); shapeOf(uTo, pb, cb);
-  float m = clamp(uMorph * 1.5 - aRand.w * .5, 0., 1.); m = m * m * (3. - 2. * m);
-  vec3 p = mix(pa, pb, m); vec3 col = mix(ca, cb, m);
-  p += (hash33(aRand.xyz * 77.) - .5) * 22. * sin(m * 3.14159);
+  shapeOf(uTo, pb, cb);
+  vec3 p = pb, col = cb;
+  // casi siempre la galaxia está quieta en su forma: lo que sigue solo hace falta mientras cambia
+  if(uMorph < 1.){
+    shapeOf(uFrom, pa, ca);
+    float m = clamp(uMorph * 1.5 - aRand.w * .5, 0., 1.); m = m * m * (3. - 2. * m);
+    p = mix(pa, pb, m); col = mix(ca, cb, m);
+    p += (hash33(aRand.xyz * 77.) - .5) * 22. * sin(m * 3.14159);
+  }
 
   // giro: rígido para que los brazos no se enrollen, con una oscilación propia por estrella
   float r = length(p.xz);
@@ -69,17 +74,22 @@ void main(){
   p.y += sin(uTime * .35 + aRand.y * 40.) * .12;
 
   // Big Bang
-  float b = clamp(uBirth * 1.35 - aRand.x * .35, 0., 1.);
-  float e = 1. - pow(max(1. - b, 0.), 4.);
-  float tw = (1. - e) * (5. + 60. / (r + 8.));
-  p.xz = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * p.xz;
-  vec3 seed = normalize(hash33(aRand.yzw * 51.) - .5);
-  p = mix(seed * (.4 + aRand.z * 1.4), p, e) + seed * sin(e * 3.14159) * 16. * (aRand.w - .25);
+  float e = 1.;
+  if(uBirth < 1.){
+    float b = clamp(uBirth * 1.35 - aRand.x * .35, 0., 1.);
+    e = 1. - pow(max(1. - b, 0.), 4.);
+    float tw = (1. - e) * (5. + 60. / (r + 8.));
+    p.xz = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * p.xz;
+    vec3 seed = normalize(hash33(aRand.yzw * 51.) - .5);
+    p = mix(seed * (.4 + aRand.z * 1.4), p, e) + seed * sin(e * 3.14159) * 16. * (aRand.w - .25);
+  }
 
   // golpe: onda de choque que recorre el disco
-  float kr = (1. - uKick) * R * 1.5, w = exp(-pow(abs((r - kr) / 5.), 2.)) * uKick * step(.001, uKick);
-  p.y += w * (6. + aRand.y * 10.) * (aRand.x > .5 ? 1. : -1.);
-  col += w * vec3(1.6, 1.1, .8);
+  if(uKick > .001){
+    float kr = (1. - uKick) * R * 1.5, w = exp(-pow(abs((r - kr) / 5.), 2.)) * uKick;
+    p.y += w * (6. + aRand.y * 10.) * (aRand.x > .5 ? 1. : -1.);
+    col += w * vec3(1.6, 1.1, .8);
+  }
 
   // el cursor aparta las estrellas, como una masa que pasa
   vec3 d = p - uMouse; float dist = length(d);
@@ -105,17 +115,36 @@ void main(){
   gl_FragColor = vec4(vCol * a * vA, 1.);
 }`
 
+// El gas son varias láminas paralelas. En vez de dibujarlas una por una (una pantalla entera de mezcla por lámina), se dibuja
+// un solo plano y cada píxel busca dónde corta su rayo a cada lámina: es una cuenta lineal, porque son paralelas.
+const LIFT = 2.6
+const gasVertex = /* glsl */ `
+uniform vec4 uBox; uniform float uZ; varying vec2 vP;
+void main(){ vP = uBox.xy + position.xy * uBox.zw; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, uZ, 1.); }`
 const gasFragment = /* glsl */ `
-uniform sampler2D uMap; uniform float uI, uLayer, uTime; varying vec2 vUv;
+uniform sampler2D uMap; uniform vec3 uGas[LAYERS], uCam; uniform float uZ; varying vec2 vP;
 void main(){
-  vec2 c = vUv - .5;
-  vec3 t = texture2D(uMap, vUv, abs(uLayer) < .05 ? .4 : 2.7 + abs(uLayer) * 1.8).rgb;
-  float l = dot(t, vec3(.33));
-  float r = length(c) * 2.;
-  float edge = smoothstep(1., .72, r);
-  // las capas altas solo conservan el bulbo
-  float h = mix(1., smoothstep(.34, .0, r), smoothstep(.2, 1., abs(uLayer)));
-  gl_FragColor = vec4(pow(t, vec3(1.25)) * (.5 + l) * edge * h * uI, 1.);
+  const float D = ${(R * 2).toFixed(1)};
+  vec2 gx = dFdx(vP) / D, gy = dFdy(vP) / D;
+  // nivel de la textura según el lado corto de la huella: es el que usa el filtro anisotrópico
+  float xx = dot(gx, gx), yy = dot(gy, gy), cr = abs(gx.x * gy.y - gx.y * gy.x);
+  float lod = log2(max(cr / sqrt(max(xx, yy)) * float(textureSize(uMap, 0).x), 1e-6));
+  vec3 sum = vec3(0.);
+  for(int i = 0; i < LAYERS; i++){
+    // x: altura, y: |capa|, z: intensidad
+    vec3 L = uGas[i];
+    float k = (L.x - uCam.z) / (uZ - uCam.z);
+    vec2 c = (uCam.xy + (vP - uCam.xy) * k) / D;
+    float r = length(c) * 2.;
+    if(k <= 0. || r >= 1.) continue;
+    // las capas altas solo conservan el bulbo
+    float h = mix(1., smoothstep(.34, .0, r), smoothstep(.2, 1., L.y)) * smoothstep(1., .72, r) * L.z;
+    if(h <= 0.) continue;
+    // la del medio es nítida; las demás van tan desenfocadas que alcanza con una lectura
+    vec3 t = L.y < .05 ? textureGrad(uMap, c + .5, gx * k * 1.32, gy * k * 1.32).rgb : textureLod(uMap, c + .5, lod + log2(k) + 2.7 + L.y * 1.8).rgb;
+    sum += pow(t, vec3(1.25)) * (.5 + dot(t, vec3(.33))) * h;
+  }
+  gl_FragColor = vec4(sum, 1.);
 }`
 const planeVertex = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
 
@@ -279,7 +308,7 @@ function sampleMap(px: Uint8ClampedArray, S: number, n: number) {
 export default function Galaxy({ q }: { q: Quality }) {
   const { camera, size, viewport, raycaster } = useThree()
   const root = useRef<THREE.Group>(null)
-  const gasRefs = useRef<(THREE.Mesh | null)[]>([])
+  const gasRef = useRef<THREE.Mesh>(null)
   const core = useRef<THREE.Mesh>(null)
   const st = useRef({ to: 0, spin: 0 })
   const tmp = useMemo(() => ({ plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), ndc: new THREE.Vector2(), v: new THREE.Vector3() }), [])
@@ -307,10 +336,10 @@ export default function Galaxy({ q }: { q: Quality }) {
     })
     const map = tex('galaxy.webp', { aniso: 8 })
     const layers = Array.from({ length: q.gas }, (_, i) => (i - (q.gas - 1) / 2) / Math.max(1, (q.gas - 1) / 2))
-    const gas = layers.map(l => new THREE.ShaderMaterial({
-      vertexShader: planeVertex, fragmentShader: gasFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uMap: { value: map }, uI: { value: 0 }, uLayer: { value: l }, uTime: { value: 0 } },
-    }))
+    const gas = new THREE.ShaderMaterial({
+      vertexShader: gasVertex, fragmentShader: gasFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, defines: { LAYERS: layers.length },
+      uniforms: { uMap: { value: map }, uGas: { value: layers.map(l => new THREE.Vector3(l * LIFT, Math.abs(l), 0)) }, uCam: { value: new THREE.Vector3() }, uZ: { value: 0 }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } },
+    })
     const glow = new THREE.ShaderMaterial({
       vertexShader: planeVertex, fragmentShader: coreFragment, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uI: { value: 0 } },
     })
@@ -382,11 +411,26 @@ export default function Galaxy({ q }: { q: Quality }) {
     const above = smooth(1.5, 13, Math.abs(camera.position.y))
     const formed = smooth(0.35, 1, J.birth)
     const spin = u.uTime.value * u.uSpin.value
-    m.gas.forEach((gm, i) => {
-      gm.uniforms.uI.value = (Math.abs(m.layers[i]) < 0.05 ? 0.42 : ((1.25 - Math.abs(m.layers[i]) * 0.7) * 1.15) / m.gas.length) * milky * above * formed * vis
-      const me = gasRefs.current[i]
-      if (me) me.rotation.z = spin
-    })
+    const gi = milky * above * formed * vis, gas = gasRef.current
+    if (gas) {
+      gas.visible = gi > 1e-4
+      gas.rotation.z = spin
+      const gu = m.gas.uniforms, n = m.layers.length
+      m.layers.forEach((l, i) => { (gu.uGas.value as THREE.Vector3[])[i].z = (Math.abs(l) < 0.05 ? 0.42 : ((1.25 - Math.abs(l) * 0.7) * 1.15) / n) * gi })
+      // la cámara en el espacio de las láminas; el plano va en la más lejana y se agranda hasta cubrirlas a todas
+      gas.updateWorldMatrix(true, false)
+      const c = gas.worldToLocal((gu.uCam.value as THREE.Vector3).copy(camera.position))
+      const z = c.z > 0 ? -LIFT : LIFT
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+      for (const l of m.layers) {
+        const k = (l * LIFT - c.z) / (z - c.z)
+        if (k < 0.02) continue
+        x0 = Math.min(x0, c.x + (-R - c.x) / k); x1 = Math.max(x1, c.x + (R - c.x) / k)
+        y0 = Math.min(y0, c.y + (-R - c.y) / k); y1 = Math.max(y1, c.y + (R - c.y) / k)
+      }
+      gu.uZ.value = z
+      gu.uBox.value.set((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0)
+    }
 
     // contribuciones: viven en la Vía Láctea y se apagan mientras se mira otro tipo de galaxia
     const cu = m.commits.uniforms
@@ -437,11 +481,7 @@ export default function Galaxy({ q }: { q: Quality }) {
     <group ref={root} position={C.galaxy}>
       <points geometry={geo} material={m.pts} frustumCulled={false} />
       <points geometry={cgeo} material={m.commits} frustumCulled={false} />
-      {m.gas.map((gm, i) => (
-        <mesh key={i} ref={el => { gasRefs.current[i] = el }} material={gm} rotation={[-Math.PI / 2, 0, 0]} position={[0, m.layers[i] * 2.6, 0]} renderOrder={-5}>
-          <planeGeometry args={[R * 2, R * 2]} />
-        </mesh>
-      ))}
+      <mesh ref={gasRef} material={m.gas} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-5} frustumCulled={false}><planeGeometry args={[1, 1]} /></mesh>
       <mesh ref={core} material={m.glow} renderOrder={-4}><planeGeometry args={[1, 1]} /></mesh>
     </group>
   )

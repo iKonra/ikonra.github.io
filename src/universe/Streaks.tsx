@@ -48,6 +48,7 @@ void main(){
 
 export default function Streaks({ q }: { q: Quality }) {
   const { camera, size, viewport } = useThree()
+  const mesh = useRef<THREE.Mesh>(null)
   const prev = useRef(new THREE.Vector3(NaN, 0, 0))
   const vel = useRef(new THREE.Vector3())
   const geo = useMemo(() => {
@@ -87,7 +88,8 @@ export default function Streaks({ q }: { q: Quality }) {
     u.uBlue.value = J.warp
     // frente a la galaxia entera no hay estrellas cercanas: aparecen al zambullirse
     u.uI.value = (0.12 + 0.88 * smooth(0.35, 0.9, J.t)) * (1 - J.tunnel) * pose.stars * 0.9 * (1 - win(J.raw, 14.3, 14.7, 19, 19.001))
+    if (mesh.current) mesh.current.visible = u.uI.value > 1e-4
   })
 
-  return <mesh geometry={geo} material={mat} frustumCulled={false} renderOrder={-10} />
+  return <mesh ref={mesh} geometry={geo} material={mat} frustumCulled={false} renderOrder={-10} />
 }

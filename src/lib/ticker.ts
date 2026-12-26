@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { J, damp, scrollToT } from '../universe/state'
+import { J, damp, page, scrollToT } from '../universe/state'
 import { prefersReducedMotion } from './perf'
 
 // Un solo requestAnimationFrame para toda la interfaz que acompaña el viaje. Lleva su propio t suavizado
@@ -13,7 +13,7 @@ const still = prefersReducedMotion()
 function frame(time: number) {
   const dt = Math.min((time - (last || time)) / 1000, 0.05)
   last = time
-  const target = J.force ?? scrollToT(scrollY)
+  const target = J.force ?? scrollToT(page.y)
   t = t < 0 || still ? target : damp(t, target, 6, dt)
   subs.forEach(f => f(t, dt))
   raf = subs.size ? requestAnimationFrame(frame) : 0

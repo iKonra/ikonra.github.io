@@ -1,8 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { J, T, damp, pose, poseAt, scrollToT, smooth, strike, tunnelAt, win } from './journey'
-import { U } from './shared'
+import { J, T, damp, page, pose, poseAt, scrollToT, smooth, strike, tunnelAt, win } from './journey'
+import { FRONT, U } from './shared'
 
 // La cámara: sigue el viaje con inercia, reacciona al mouse (paralaje real, no solo giro) y en modo explorar orbita el destino.
 
@@ -33,7 +33,7 @@ export default function Rig({ still }: { still: boolean }) {
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
       J.px = (e.clientX / innerWidth) * 2 - 1
-      J.py = 1 - (e.clientY / innerHeight) * 2
+      J.py = 1 - (e.clientY / (J.h || innerHeight)) * 2
     }
     const onDown = (e: PointerEvent) => { if (!(e.target as Element).closest?.('a, button, input, [data-ui]')) strike(e.clientX, e.clientY) }
     addEventListener('pointermove', onMove, { passive: true })
@@ -49,10 +49,11 @@ export default function Rig({ still }: { still: boolean }) {
     const cam = camera as THREE.PerspectiveCamera
     U.time.value += dt
     const time = U.time.value
+    J.h = size.height
     J.narrow = size.width <= 860 || size.width / size.height < 0.95
 
     // ---- t con inercia, velocidad y warp
-    J.target = J.force ?? scrollToT(scrollY)
+    J.target = J.force ?? scrollToT(page.y)
     const before = J.raw
     J.raw = first.current || still ? J.target : damp(J.raw, J.target, 6, dt)
     // después del píxel se vuelve a nacer: es el inicio, con el Big Bang atado al scroll
@@ -140,5 +141,6 @@ export default function Rig({ still }: { still: boolean }) {
     scene.environmentIntensity = 0.42
   }, -10)
 
-  return <directionalLight ref={light} intensity={2.9} />
+  // también ilumina la nave cuando se dibuja sola (ver `cover`)
+  return <directionalLight ref={l => { light.current = l; l?.layers.enable(FRONT) }} intensity={2.9} />
 }

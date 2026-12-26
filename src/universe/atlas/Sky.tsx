@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { fsVertex, hash, noise3 } from '../glsl'
-import { J, T } from '../journey'
+import { J, inAtlas } from '../journey'
 import { tri } from '../Pipeline'
 import { U, mulberry } from '../shared'
 import type { Quality } from '../quality'
@@ -23,9 +23,6 @@ export const AS = {
   /** Hacia dónde mira la portada: ahí están los pilares de polvo. */
   uPortal: { value: atlasViews[0].clone() },
 }
-
-/** Está la cámara en el atlas. */
-export const inAtlas = (t: number) => t >= T.atlas - 1e-4 && t < T.atlasOut
 
 const noise = /* glsl */ `
 varying vec2 vUv; uniform sampler2D uWx, uWy; uniform float uWarp, uFreq, uRidge; uniform vec3 uOff; uniform int uOct;
@@ -153,7 +150,7 @@ void main(){
 }`
 
 export default function AtlasSky({ q }: { q: Quality }) {
-  const { gl, camera, viewport, invalidate } = useThree()
+  const { gl, camera, size, invalidate } = useThree()
   const root = useRef<THREE.Group>(null)
   const baked = useRef(0)
 
@@ -181,7 +178,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
   }, [q.bigTex])
 
   const dome = useMemo(() => new THREE.ShaderMaterial({
-    vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    vertexShader: domeVertex, fragmentShader: domeFragment, side: THREE.BackSide, depthWrite: false,
     uniforms: { ...AS, uI: { value: 0 } },
   }), [])
 
@@ -255,13 +252,12 @@ export default function AtlasSky({ q }: { q: Quality }) {
     g.position.copy(camera.position)
     dome.uniforms.uI.value = 1 - J.tunnel * 0.6
     stars.m.uniforms.uI.value = 1 - J.tunnel
-    stars.m.uniforms.uScale.value = Math.min(1.2, Math.max(0.7, window.innerHeight / 900))
-    void viewport
+    stars.m.uniforms.uScale.value = Math.min(1.2, Math.max(0.7, size.height / 900))
   })
 
   return (
     <group ref={root} visible={false}>
-      <mesh material={dome} renderOrder={-19} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
+      <mesh material={dome} renderOrder={90} frustumCulled={false}><sphereGeometry args={[1, 48, 32]} /></mesh>
       <points geometry={stars.g} material={stars.m} renderOrder={-18.5} frustumCulled={false} />
     </group>
   )

@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { fsVertex, hash } from './glsl'
 import { C, J, T, damp, pose, win } from './journey'
 import type { Quality } from './quality'
-import { compilePass, warmStart } from './warm'
+import { FRONT, cover } from './shared'
+import { compilePass, warmStart, warmTarget } from './warm'
 
 // Render propio en vez de una librería de postproceso: escena HDR → bloom por mips → composición final
 // (warp, aberración, ondas en la tela del espacio-tiempo, curva fílmica, viñeta y grano) en una sola pasada.
@@ -38,8 +39,9 @@ const up = /* glsl */ `
 uniform sampler2D tIn; uniform vec2 uTexel; uniform float uAmt; varying vec2 vUv;
 vec3 t(float x, float y){ return texture2D(tIn, vUv + vec2(x, y) * uTexel).rgb; }
 void main(){
-  vec3 c = t(0., 0.) * 4. + (t(-1., 0.) + t(1., 0.) + t(0., -1.) + t(0., 1.)) * 2. + t(-1., -1.) + t(1., -1.) + t(-1., 1.) + t(1., 1.);
-  gl_FragColor = vec4(c / 16. * uAmt, 1.);
+  // carpa de 3×3 con cuatro lecturas en vez de nueve: a √½ de texel el filtro bilineal da el mismo ancho
+  const float o = .70711;
+  gl_FragColor = vec4((t(-o, -o) + t(o, -o) + t(-o, o) + t(o, o)) * .25 * uAmt, 1.);
 }`
 
 // Tela del espacio-tiempo: ecuación de onda en una grilla chica. r = altura ahora, g = altura en el paso anterior.
@@ -125,11 +127,14 @@ void main(){
   vec3 col;
   float blur = uWarp * .11 + uTunnel * .16;
   if(blur > .004){
-    col = vec3(0.); float tot = 0., j = hash21(vUv * uRes + fract(uTime) * 61.);
+    // los tres colores recorren la misma línea, cada uno hasta un largo distinto: una sola lectura por paso alcanza
+    // para los tres, y cada canal la pesa según dónde cae en su propio recorrido
+    col = vec3(0.); vec3 tot = vec3(0.); float j = hash21(vUv * uRes + fract(uTime) * 61.);
+    float b0 = blur * smoothstep(0., .5, r2 * 1.6 + .12), far = b0 + ca * 2.;
+    vec3 inv = far / max(vec3(b0 - ca * 2., b0, far), far * .2);
     for(int i = 0; i < 12; i++){
-      float f = (float(i) + j) / 12., s = 1. - f * blur * smoothstep(0., .5, r2 * 1.6 + .12), w = 1. - f * .6;
-      vec2 p = .5 + c * s;
-      col += vec3(texture2D(tScene, p + c * ca * f * 2.).r, texture2D(tScene, p).g, texture2D(tScene, p - c * ca * f * 2.).b) * w; tot += w;
+      float f = (float(i) + j) / 12.; vec3 fc = f * inv, w = (1. - fc * .6) * step(fc, vec3(1.));
+      col += texture2D(tScene, .5 + c * (1. - f * far)).rgb * w; tot += w;
     }
     col /= tot;
   } else col = vec3(texture2D(tScene, uv + c * ca + disp).r, texture2D(tScene, uv).g, texture2D(tScene, uv - c * ca - disp).b);
@@ -175,9 +180,14 @@ export default function Pipeline({ q }: { q: Quality }) {
 
   const p = useMemo(() => {
     const type = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType
+    // en el celular, 4 bytes por píxel en vez de 8: la mitad del tráfico de memoria en cada mezcla y cada lectura.
+    // Tiene menos precisión y no guarda alfa (nadie lo lee); el grano final tapa los escalones
+    const small = q.compact && gl.extensions.has('EXT_color_buffer_float')
     const opt = { type, depthBuffer: false, stencilBuffer: false, generateMipmaps: false }
-    const scene = new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: true, samples: q.msaa })
-    const mips = Array.from({ length: q.bloomLevels }, () => new THREE.WebGLRenderTarget(4, 4, opt))
+    const hdr = small ? { ...opt, type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : opt
+    const scene = new THREE.WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: true, samples: q.msaa })
+    warmTarget({ ...hdr, samples: q.msaa })
+    const mips = Array.from({ length: q.bloomLevels }, () => new THREE.WebGLRenderTarget(4, 4, hdr))
     // la onda necesita valores negativos: sin texturas de punto flotante no hay tela
     const sim = type !== THREE.UnsignedByteType
     const trails = [0, 1].map(() => new THREE.WebGLRenderTarget(384, 216, opt))
@@ -200,7 +210,7 @@ export default function Pipeline({ q }: { q: Quality }) {
     })
     const pass = (m: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) => { quad.material = m; gl.setRenderTarget(target); gl.render(qs, cam) }
     return { scene, mips, trails, sim, mDown, mUp, mTrail, mFinal, quad, qs, cam, pass, flip: 0 }
-  }, [gl, q.msaa, q.bloomLevels])
+  }, [gl, q.msaa, q.bloomLevels, q.compact])
 
   useEffect(() => () => {
     p.scene.dispose()
@@ -230,6 +240,8 @@ export default function Pipeline({ q }: { q: Quality }) {
 
   const last = useRef({ x: 0.5, y: 0.5, amt: 0, acc: 0, age: 99, hit: false })
   const moved = useRef(false)
+  // segundos desde la última perturbación de la tela
+  const calm = useRef(99)
   const started = useRef(false)
 
   useFrame(({ scene, camera, invalidate }, delta) => {
@@ -247,7 +259,11 @@ export default function Pipeline({ q }: { q: Quality }) {
     const u = p.mFinal.uniforms
     gl.autoClear = true
     gl.setRenderTarget(p.scene)
+    // detrás de un túnel cerrado no se ve nada: se dibujan solo el túnel y la nave
+    const mask = camera.layers.mask
+    if (cover.full) camera.layers.set(FRONT)
     gl.render(scene, camera)
+    camera.layers.mask = mask
 
     // bloom
     let src: THREE.WebGLRenderTarget = p.scene
@@ -267,8 +283,11 @@ export default function Pipeline({ q }: { q: Quality }) {
     }
 
     // tela del espacio-tiempo: pasos fijos de 1/60 s, así las ondas viajan igual a 60 o a 144 fps
-    const rift = q.rift && p.sim
-    if (rift) {
+    // con la tela lisa no hay nada que simular ni que curvar: el sombreador saltea todo ese bloque
+    if (Math.hypot(J.px * 0.5 + 0.5 - last.current.x, J.py * 0.5 + 0.5 - last.current.y) > 1e-5 || J.hit.age < last.current.age) calm.current = 0
+    else calm.current += dt
+    const rift = q.rift && p.sim, live = rift && (calm.current < 7 || u.uLens.value > 0.001)
+    if (live) {
       const l = last.current
       const x = J.px * 0.5 + 0.5, y = J.py * 0.5 + 0.5
       const sp = Math.hypot(x - l.x, y - l.y) / Math.max(dt, 1e-3)
@@ -301,7 +320,7 @@ export default function Pipeline({ q }: { q: Quality }) {
       // sube rápido al mover el mouse y baja despacio al soltarlo
       u.uStir.value = damp(u.uStir.value, Math.min(1, l.amt * 1.6), l.amt * 1.6 > u.uStir.value ? 8 : 0.9, dt)
     }
-    u.uRift.value = rift ? riftLevel() : 0
+    u.uRift.value = live ? riftLevel() : 0
     u.uLens.value = damp(u.uLens.value, rift && moved.current && !J.narrow ? 0.34 * (1 - J.tunnel) : 0, 3, dt)
     u.uCells.value = riftCells()
     J.hit.age += dt

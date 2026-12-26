@@ -47,6 +47,12 @@ float fbm(vec3 p, int oct){
   for(int i = 0; i < 8; i++){ if(i >= oct) break; s += a * (i < 2 ? vnoise(p) : tnoise(p)); p = p * 2.03 + 17.17; a *= .5; }
   return s;
 }
+/** Todo exacto: donde el detalle dibuja un borde que se reconoce (una costa). */
+float xfbm(vec3 p, int oct){
+  float a = .5, s = 0.;
+  for(int i = 0; i < 8; i++){ if(i >= oct) break; s += a * vnoise(p); p = p * 2.03 + 17.17; a *= .5; }
+  return s;
+}
 /** Todo del volumen: para rayos que se integran o detalle que nadie mira quieto. */
 float tfbm(vec3 p, int oct){
   float a = .5, s = 0.;
