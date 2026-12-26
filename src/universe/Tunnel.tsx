@@ -6,6 +6,7 @@ import { J, pose, smooth } from './journey'
 import { tri } from './Pipeline'
 import { U } from './shared'
 import { compileObject, started } from './warm'
+import { N } from './noise'
 
 // Los dos grandes saltos: velocidad de la luz hacia el centro de la galaxia y agujero de gusano hacia los mundos.
 // El scroll mueve el túnel: si se detiene a mitad de camino, se queda adentro.
@@ -59,7 +60,7 @@ export default function Tunnel() {
   const mesh = useRef<THREE.Mesh>(null)
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: fsVertex, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { uTime: U.time, uA: { value: 0 }, uMode: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() }, uTint: U.tint, uTint2: { value: new THREE.Color('#ffb066') } },
+    uniforms: { uNoise: N, uTime: U.time, uA: { value: 0 }, uMode: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() }, uTint: U.tint, uTint2: { value: new THREE.Color('#ffb066') } },
   }), [])
   const ready = useRef(false)
   // es pesado y hace falta enseguida: se compila antes que el resto

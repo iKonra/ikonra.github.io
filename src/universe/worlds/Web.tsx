@@ -6,6 +6,7 @@ import { hash, noise3, planetVertex } from '../glsl'
 import { J, worldColors } from '../journey'
 import { U, mulberry } from '../shared'
 import { Atmosphere, Slot, type WorldState } from './common'
+import { N } from '../noise'
 
 // Desarrollo web: un planeta en construcción. Abajo ya está terminado; arriba todavía es plano y grilla,
 // y un frente de luz lo va construyendo con bloques que llegan desde la órbita. Las ventanas son sus satélites.
@@ -27,26 +28,31 @@ void main(){
   float y = (cell.y + .5) / 32. * 2.;
   float done = step(y, front);
   float near = exp(-abs(y - front) * 9.);
-  // ---- terminado
-  float h = fbm(p * 2.1 + 11., uOct + 2), land = smoothstep(.0, .04, h);
-  vec3 sea = mix(vec3(.008, .03, .10), vec3(.02, .10, .24), smoothstep(-.4, 0., h));
-  vec3 ter = mix(vec3(.05, .12, .14), vec3(.20, .24, .34), smoothstep(.05, .4, h));
-  vec3 alb = mix(sea, ter, land);
-  float d = max(dot(n, uLight), 0.), soft = smoothstep(-.3, .6, dot(n, uLight));
-  vec3 col = alb * (uLightColor * d * 2.4 + vec3(.05, .07, .13));
-  col += (1. - land) * pow(max(dot(n, normalize(uLight + V)), 0.), 70.) * uLightColor * .8;
-  vec3 g = p * 30.; vec3 r = hash33(floor(g));
-  col += vec3(.55, .72, 1.) * land * step(.8, r.x) * smoothstep(.32, 0., length(fract(g) - .5)) * mix(2.2, .35, soft);
-  float clouds = smoothstep(.08, .5, fbm(p * 3. + vec3(uTime * .012, 0., 0.) + fbm(p * 5., 3), uOct + 1));
-  col = mix(col, vec3(.75, .82, 1.) * (d * 1.1 + .05), clouds * .6);
-  // ---- en construcción: plano técnico
+  // las derivadas de la grilla, antes de cualquier rama
   float gA = grid(ll * vec2(64., 32.), 1.1), gB = grid(ll * vec2(16., 8.), 1.5);
-  vec3 holo = vec3(.010, .016, .045) + vec3(.20, .34, 1.) * (gA * .34 + gB * .75);
-  holo += vec3(.35, .5, 1.) * step(.93, block) * (.25 + .35 * sin(uTime * 3. + block * 90.));
-  float scan = exp(-pow(abs(fract(p.y * .5 - uTime * .12) * 8. - 4.), 2.) * 3.);
-  holo += vec3(.3, .5, 1.) * scan * .16;
-  holo *= .55 + .75 * pow(max(1. - max(dot(n, V), 0.), 0.), 1.2);
-  col = mix(holo, col, done);
+  float d = max(dot(n, uLight), 0.), soft = smoothstep(-.3, .6, dot(n, uLight));
+  vec3 col;
+  // cada bloque está terminado o en obra: se calcula solo lo que se ve
+  if(done > .5){
+    float h = fbm(p * 2.1 + 11., uOct + 2), land = smoothstep(.0, .04, h);
+    vec3 sea = mix(vec3(.008, .03, .10), vec3(.02, .10, .24), smoothstep(-.4, 0., h));
+    vec3 ter = mix(vec3(.05, .12, .14), vec3(.20, .24, .34), smoothstep(.05, .4, h));
+    vec3 alb = mix(sea, ter, land);
+    col = alb * (uLightColor * d * 2.4 + vec3(.05, .07, .13));
+    col += (1. - land) * pow(max(dot(n, normalize(uLight + V)), 0.), 70.) * uLightColor * .8;
+    vec3 g = p * 30.; vec3 r = hash33(floor(g));
+    col += vec3(.55, .72, 1.) * land * step(.8, r.x) * smoothstep(.32, 0., length(fract(g) - .5)) * mix(2.2, .35, soft);
+    float clouds = smoothstep(.08, .5, fbm(p * 3. + vec3(uTime * .012, 0., 0.) + fbm(p * 5., 3), uOct + 1));
+    col = mix(col, vec3(.75, .82, 1.) * (d * 1.1 + .05), clouds * .6);
+  } else {
+    // ---- en construcción: plano técnico
+    vec3 holo = vec3(.010, .016, .045) + vec3(.20, .34, 1.) * (gA * .34 + gB * .75);
+    holo += vec3(.35, .5, 1.) * step(.93, block) * (.25 + .35 * sin(uTime * 3. + block * 90.));
+    float scan = exp(-pow(abs(fract(p.y * .5 - uTime * .12) * 8. - 4.), 2.) * 3.);
+    holo += vec3(.3, .5, 1.) * scan * .16;
+    holo *= .55 + .75 * pow(max(1. - max(dot(n, V), 0.), 0.), 1.2);
+    col = holo;
+  }
   // frente: bloques recién colocados
   col += vec3(.45, .62, 1.) * near * (gA * .9 + step(.45, block) * .7) * (1.1 + .5 * sin(uTime * 6. + block * 60.));
   col += vec3(.3, .42, 1.) * pow(max(1. - max(dot(n, V), 0.), 0.), 3.5) * (.25 + .8 * soft);
@@ -90,7 +96,7 @@ export default function Web({ detail }: { detail: number }) {
     const rnd = mulberry(5)
     return {
       k: 0,
-      planet: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: planet, uniforms: { uLight: U.light, uLightColor: U.lightColor, uTime: U.time, uBuild: { value: -1 }, uOct: { value: detail } } }),
+      planet: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: planet, uniforms: { uNoise: N, uLight: U.light, uLightColor: U.lightColor, uTime: U.time, uBuild: { value: -1 }, uOct: { value: detail } } }),
       win: new RoundedBoxGeometry(2, 1.3, 0.07, 4, 0.05),
       frame: new THREE.MeshPhysicalMaterial({ color: '#10131f', roughness: 0.3, metalness: 0.5, clearcoat: 1 }),
       ui: sats.map((_, i) => new THREE.ShaderMaterial({ vertexShader: uvVertex, fragmentShader: ui, uniforms: { uTime: U.time, uSeed: { value: i * 0.37 }, uOn: { value: 0 }, uAccent: { value: new THREE.Color(worldColors[2]) } } })),

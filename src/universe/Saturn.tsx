@@ -2,10 +2,11 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { tex } from './assets'
-import { hash, noise3, planetVertex } from './glsl'
+import { hash, noise3, noiseGrad, planetVertex } from './glsl'
 import { C, J } from './journey'
 import { U, mulberry } from './shared'
 import type { Quality } from './quality'
+import { N } from './noise'
 
 // Saturno: la sombra del planeta cae sobre los anillos y la de los anillos sobre el planeta.
 // De cerca, los anillos dejan de ser una lámina y se ven los bloques de hielo que los forman; la cámara los cruza.
@@ -90,10 +91,13 @@ const bits = /* glsl */ `
 varying vec3 vN2; varying vec3 vO; varying float vA; varying float vSh; uniform vec3 uLight, uLightColor;
 ${hash}
 ${noise3}
+${noiseGrad}
 void main(){
   if(vA < .02) discard;
-  float e = .06, n0 = fbm(vO, 4);
-  vec3 g = vec3(fbm(vO + vec3(e, 0., 0.), 3), fbm(vO + vec3(0., e, 0.), 3), fbm(vO + vec3(0., 0., e), 3)) - n0;
+  // relieve: la pendiente del ruido, más la cuarta octava (que solo pesa en el valor)
+  vec4 s = fbmGrad(vO, 3);
+  float n4 = tnoise(((vO * 2.03 + 17.17) * 2.03 + 17.17) * 2.03 + 17.17) * .0625, n0 = s.w + n4;
+  vec3 g = s.xyz * .06 - n4;
   vec3 n = normalize(normalize(vN2) - g * 5.);
   float d = max(dot(n, uLight), 0.);
   vec3 ice = mix(vec3(.58, .52, .46), vec3(.92, .88, .82), smoothstep(-.25, .3, n0));
@@ -104,7 +108,7 @@ export default function Saturn({ q }: { q: Quality }) {
   const group = useRef<THREE.Group>(null), bitsRef = useRef<THREE.Mesh>(null)
   const m = useMemo(() => {
     const ringTex = tex('saturn-ring.png', { aniso: 8 })
-    const common = { uLight: U.light, uLightColor: U.lightColor, uC: { value: C.saturn }, uTime: U.time, uRing: { value: ringTex } }
+    const common = { uNoise: N, uLight: U.light, uLightColor: U.lightColor, uC: { value: C.saturn }, uTime: U.time, uRing: { value: ringTex } }
     const g = new THREE.RingGeometry(IN, OUT, 192, 1)
     g.rotateX(-Math.PI / 2)
     // bloques de hielo: icosaedros deformados

@@ -5,6 +5,7 @@ import { hash, noise3 } from '../glsl'
 import { J, smooth } from '../journey'
 import type { Quality } from '../quality'
 import { U, mulberry } from '../shared'
+import { N } from '../noise'
 
 // La ciudad de noche, en metros y en manzanas de 120 m como las de acá: calles con faroles, casas bajas, algunas torres,
 // autos con estela, una laguna y un puente colgante. Todo procedural. El monitor está en el origen, en un octavo piso: el suelo queda abajo.
@@ -440,7 +441,7 @@ export default function City({ q }: { q: Quality }) {
     const d = build(q)
     const u = { uTime: U.time, uPx: { value: 900 } }
     const boxMat = new THREE.ShaderMaterial({ vertexShader: boxVertex, fragmentShader: boxFragment, uniforms: { uTime: U.time } })
-    const treeMat = new THREE.ShaderMaterial({ vertexShader: boxVertex, fragmentShader: treeFragment })
+    const treeMat = new THREE.ShaderMaterial({ vertexShader: boxVertex, fragmentShader: treeFragment, uniforms: { uNoise: N } })
     const lampMat = (mirror: number) => new THREE.ShaderMaterial({ vertexShader: lampVertex, fragmentShader: lampFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...u, uMirror: { value: mirror } } })
     const lamps = new THREE.BufferGeometry()
     lamps.setAttribute('position', new THREE.Float32BufferAttribute(d.L, 3))
@@ -464,9 +465,9 @@ export default function City({ q }: { q: Quality }) {
       trees: d.mesh(crown(), d.trees, treeMat, 1.6),
       parts: d.mesh(new THREE.BoxGeometry(1, 1, 1), d.parts, solid),
       roof: d.mesh(new THREE.BoxGeometry(1, 1, 1), d.roof, solid),
-      groundMat: new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: groundFragment }),
-      waterMat: new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: waterFragment, transparent: true, depthWrite: false, uniforms: { uTime: U.time } }),
-      homeMat: new THREE.ShaderMaterial({ vertexShader: homeVertex, fragmentShader: homeFragment }),
+      groundMat: new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: groundFragment, uniforms: { uNoise: N } }),
+      waterMat: new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: waterFragment, transparent: true, depthWrite: false, uniforms: { uNoise: N, uTime: U.time } }),
+      homeMat: new THREE.ShaderMaterial({ vertexShader: homeVertex, fragmentShader: homeFragment, uniforms: { uNoise: N } }),
       lampMat: lampMat(0), mirrorMat: lampMat(1),
       carMat: new THREE.ShaderMaterial({ vertexShader: carVertex, fragmentShader: carFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: u }),
       lineMat: new THREE.ShaderMaterial({ vertexShader: groundVertex, fragmentShader: /* glsl */ `varying vec3 vW; void main(){ gl_FragColor = vec4(vec3(.16, .12, .08) * exp(-length(vW - cameraPosition) * .0006), 1.); }` }),

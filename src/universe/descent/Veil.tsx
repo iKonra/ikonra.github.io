@@ -6,6 +6,7 @@ import { J, win } from '../journey'
 import { tri } from '../Pipeline'
 import { U } from '../shared'
 import { compileObject, started } from '../warm'
+import { N } from '../noise'
 
 // Las nubes que se atraviesan al caer. Cada capa crece hacia la cámara y se renueva al fondo: el scroll las mueve.
 
@@ -23,6 +24,7 @@ void main(){
     vec2 p = c * z + vec2(float(i) * 7.3, float(i) * 3.1 + floor(float(i) / 4. + uPhase) * 5.7);
     float n = fbm(vec3(p * 1.5, uTime * .05 + float(i)), 5);
     float d = smoothstep(mix(.28, -.34, uA), .42, n) * smoothstep(0., .25, k) * smoothstep(1., .72, k);
+    if(d < .002) continue;
     // relieve: la luna por arriba, la ciudad por abajo
     float r = fbm(vec3(p * 1.5 + vec2(.05, .16), uTime * .05 + float(i)), 4) - n;
     vec3 cc = vec3(.030, .042, .075) + vec3(.16, .21, .34) * max(-r * 2.2, 0.) + vec3(.34, .17, .06) * max(r * 1.6, 0.) * exp(-dot(c, c) * 1.6);
@@ -41,7 +43,7 @@ export default function Veil() {
   const ready = useRef(false)
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: fsVertex, fragmentShader: fragment, transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { uTime: U.time, uA: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() } },
+    uniforms: { uNoise: N, uTime: U.time, uA: { value: 0 }, uPhase: { value: 0 }, uRes: U.res, uMouse: { value: new THREE.Vector2() } },
   }), [])
   useEffect(() => { void started.then(() => mesh.current && compileObject(mesh.current)).then(() => { ready.current = true }) }, [])
   useFrame(() => {

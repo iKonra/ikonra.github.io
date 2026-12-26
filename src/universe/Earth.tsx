@@ -6,6 +6,7 @@ import { hash, noise3, planetVertex } from './glsl'
 import { C, EARTH_R as R, HOME, J, beacon, globeTurn, smooth, win } from './journey'
 import { U } from './shared'
 import type { Quality } from './quality'
+import { N } from './noise'
 
 // La Luna y la Tierra (datos de NASA): de día el relieve, los océanos y las nubes; de noche las ciudades. La baliza marca Santa Fe, Argentina.
 
@@ -122,7 +123,7 @@ export default function Earth({ q }: { q: Quality }) {
       k,
       earth: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: earth, uniforms: { uDay: { value: tex(`earth-day-${s}.webp`, { aniso: 8 }) }, uNight: { value: tex(`earth-night-${s}.webp`, { aniso: 8 }) }, uBrc: { value: tex(`earth-brc-${s}.webp`, { srgb: false, aniso: 8, repeat: true }) }, uLight: U.light, uLightColor: U.lightColor, uTime: U.time, uTexel: { value: new THREE.Vector2(1.2 / w, 2.4 / w) }, uRot: { value: new THREE.Matrix3() }, uDive: { value: 0 }, uHome: { value: HOME } } }),
       air: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: air, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uLight: U.light } }),
-      moon: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: moon, uniforms: { uMap: { value: tex('moon.webp', { aniso: 8 }) }, uLight: U.light, uLightColor: U.lightColor, uRot: { value: new THREE.Matrix3() } } }),
+      moon: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: moon, uniforms: { uNoise: N, uMap: { value: tex('moon.webp', { aniso: 8 }) }, uLight: U.light, uLightColor: U.lightColor, uRot: { value: new THREE.Matrix3() } } }),
       beam: add(beam), pin: add(pin),
     }
   }, [q.bigTex])

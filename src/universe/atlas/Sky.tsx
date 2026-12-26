@@ -9,6 +9,7 @@ import type { Quality } from '../quality'
 import { compilePass, started } from '../warm'
 import { atlasSky, equirect } from './glsl'
 import { atlasViews } from './layout'
+import { N } from '../noise'
 
 // El cielo del atlas: una nebulosa que se calcula una sola vez en la GPU (en pasadas chicas, una por frame) y queda en una
 // textura equirectangular. Cada rincón del cielo tiene su paleta: detrás de cada objeto hay una nebulosa distinta.
@@ -18,6 +19,7 @@ import { atlasViews } from './layout'
 export const AS = {
   uAtlasSky: { value: null as THREE.Texture | null },
   uSkyDetail: { value: 1 },
+  uNoise: N,
   /** Hacia dónde mira la portada: ahí están los pilares de polvo. */
   uPortal: { value: atlasViews[0].clone() },
 }
@@ -162,7 +164,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
     out.texture.wrapS = THREE.RepeatWrapping
     const tmp = maps.map(() => new THREE.WebGLRenderTarget(W, H, { ...opt, format: THREE.RedFormat }))
     const common = { vertexShader: fsVertex, depthTest: false, depthWrite: false, blending: THREE.NoBlending } as const
-    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uOct: { value: 5 } } })
+    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uNoise: N, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uOct: { value: 5 } } })
     const cm = new THREE.ShaderMaterial({
       ...common, fragmentShader: compose,
       uniforms: {

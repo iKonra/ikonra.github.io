@@ -6,6 +6,7 @@ import { U, mulberry } from '../shared'
 import type { Quality } from '../quality'
 import { Stop, sphere, type StopState } from './common'
 import { uvVertex } from '../worlds/common'
+import { N } from '../noise'
 
 // Esfera de Dyson, en su versión realista: un enjambre de colectores hexagonales en órbita alrededor de una estrella.
 // La cara que mira a la estrella es un espejo dorado; el dorso, casi negro, tibio por el calor que tira al espacio
@@ -83,7 +84,7 @@ export default function Dyson({ i, q }: { i: number; q: Quality }) {
   const state = useMemo<StopState>(() => ({ k: 0, d: 9 }), [])
   const glow = useRef<THREE.Mesh>(null)
   const m = useMemo(() => {
-    const star = new THREE.ShaderMaterial({ vertexShader: starVertex, fragmentShader: starFragment, uniforms: { uTime: U.time, uFade: { value: 0 } } })
+    const star = new THREE.ShaderMaterial({ vertexShader: starVertex, fragmentShader: starFragment, uniforms: { uNoise: N, uTime: U.time, uFade: { value: 0 } } })
     const halo = new THREE.ShaderMaterial({ vertexShader: uvVertex, fragmentShader: glowFragment, uniforms: { uFade: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
     const panels = new THREE.ShaderMaterial({ vertexShader: panelVertex, fragmentShader: panelFragment, side: THREE.DoubleSide, uniforms: { uTime: U.time, uFade: { value: 0 }, uStar: { value: new THREE.Vector3() } } })
     return { star, halo, panels }

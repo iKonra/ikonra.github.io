@@ -7,6 +7,7 @@ import { tri } from './Pipeline'
 import { U } from './shared'
 import type { Quality } from './quality'
 import { compilePass, started } from './warm'
+import { N } from './noise'
 
 // Telones de la nebulosa: cada uno es una imagen procedural con mucho detalle que se calcula una sola vez (en la GPU, al cargar)
 // y después se dibuja como un plano a distinta profundidad. La cámara los atraviesa uno por uno: paralaje de verdad.
@@ -123,7 +124,7 @@ export default function NebulaLayers({ q }: { q: Quality }) {
     const tmp = maps.map(() => new THREE.WebGLRenderTarget(S, S, { depthBuffer: false, format: THREE.RedFormat, type: THREE.HalfFloatType }))
     const warp = { uWx: { value: tmp[0].texture }, uWy: { value: tmp[1].texture }, uScale: { value: 4 } }
     const common = { vertexShader: fsVertex, depthTest: false, depthWrite: false, blending: THREE.NoBlending } as const
-    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { ...warp, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uSwirl: { value: 0 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uLac: { value: new THREE.Vector2() }, uOct: { value: 5 } } })
+    const nm = new THREE.ShaderMaterial({ ...common, fragmentShader: noise, uniforms: { uNoise: N, ...warp, uWx: { value: null }, uWy: { value: null }, uWarp: { value: 0 }, uFreq: { value: 1 }, uSwirl: { value: 0 }, uRidge: { value: 0 }, uOff: { value: new THREE.Vector3() }, uLac: { value: new THREE.Vector2() }, uOct: { value: 5 } } })
     const cm = new THREE.ShaderMaterial({ ...common, fragmentShader: compose, uniforms: { ...warp, uHole: { value: 0 }, uBack: { value: 0 }, uN: { value: tmp[2].texture }, uR: { value: tmp[3].texture }, uF: { value: tmp[4].texture }, uD: { value: tmp[5].texture } } })
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(tri, nm)
     quad.frustumCulled = false

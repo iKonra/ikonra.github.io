@@ -38,8 +38,8 @@ void main(){
       for(int i = 0; i < STEPS; i++){
         vec3 p = o + rd * (t0 + (float(i) + j) * dt), q = p * S;
         float r = length(q);
-        vec3 w = q * 2.6 + vec3(vnoise(q * 1.7), vnoise(q * 1.7 + 5.2), vnoise(q * 1.7 + 9.4)) * .9;
-        float n1 = 1. - abs(vnoise(w * 1.9)), n2 = 1. - abs(vnoise(w * 4.3 + 3.));
+        vec3 w = q * 2.6 + vec3(tnoise(q * 1.7), tnoise(q * 1.7 + 5.2), tnoise(q * 1.7 + 9.4)) * .9;
+        float n1 = 1. - abs(tnoise(w * 1.9)), n2 = 1. - abs(tnoise(w * 4.3 + 3.));
         float fil = pow(n1, 20.) * 1.5 + pow(n2, 26.) * 1.;
         float shell = smoothstep(.36, .8, r) * smoothstep(1., .85, r);
         float fd = fil * (shell + .07 * smoothstep(.9, .3, r));
@@ -47,7 +47,7 @@ void main(){
         vec3 fc = mix(vec3(.55, 1., .35), vec3(1., .16, .05), smoothstep(.35, .75, r + n2 * .2));
         fc = mix(fc, vec3(1., .55, .16), smoothstep(.75, 1., n1) * .5);
         // el sincrotrón: velo azulado y fibroso, más blanco cerca de la estrella
-        float wisp = pow(1. - abs(vnoise(w * 1.2 + vec3(0., uTime * .015, 0.))), 4.);
+        float wisp = pow(1. - abs(tnoise(w * 1.2 + vec3(0., uTime * .015, 0.))), 4.);
         float syn = exp(-r * r * 3.2) * (.25 + .75 * wisp);
         vec3 sc = mix(vec3(.24, .36, 1.), vec3(.72, .78, 1.), exp(-r * r * 14.));
         em += (fc * fd * 4.6 + sc * syn * .75) * dt * tr * .028;

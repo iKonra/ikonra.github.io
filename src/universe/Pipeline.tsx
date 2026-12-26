@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { fsVertex, hash, noise3 } from './glsl'
+import { fsVertex, hash } from './glsl'
 import { C, J, T, damp, pose, win } from './journey'
 import type { Quality } from './quality'
 import { compilePass, warmStart } from './warm'
@@ -71,7 +71,6 @@ uniform vec3 uTint, uFlashCol;
 uniform vec2 uMouse, uFlashAt, uSim;
 varying vec2 vUv;
 ${hash}
-${noise3}
 vec3 aces(vec3 v){
   v = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * v;
   vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .4329510) + .238081;

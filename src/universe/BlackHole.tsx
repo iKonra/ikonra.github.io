@@ -9,6 +9,7 @@ import { U } from './shared'
 import { skyLookup, skyQuaternion } from './Sky'
 import type { Quality } from './quality'
 import { beforeStart, compilePass, gpuDone } from './warm'
+import { N } from './noise'
 
 // Sagitario A*: cada píxel sigue la trayectoria de un rayo de luz en la métrica de Schwarzschild (radio = 1).
 // El cielo, el disco y el título "Proyectos" (que flota detrás) se ven deformados por la gravedad de verdad, sin trucos.
@@ -203,7 +204,7 @@ export default function BlackHole({ q, title }: { q: Quality; title: string }) {
       defines: { STEPS: q.holeSteps }, glslVersion: THREE.GLSL3,
       vertexShader: fsVertex, fragmentShader: fragment, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
       uniforms: {
-        uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSkyInv: { value: new THREE.Matrix3() }, uCam: { value: new THREE.Vector3() },
+        uNoise: N, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uSkyInv: { value: new THREE.Matrix3() }, uCam: { value: new THREE.Vector3() },
         uTime: U.time, uDisk: { value: 1 }, uTextPos: { value: new THREE.Vector3(0, 2.6, -10) }, uTextSize: { value: new THREE.Vector2(38, 9.5) },
       },
     })

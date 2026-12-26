@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { hash, noise3, planetVertex } from '../glsl'
+import { planetVertex } from '../glsl'
 import { J, worldColors } from '../journey'
 import { ribbons, ribbonVertex } from '../ribbons'
 import { U, mulberry } from '../shared'
@@ -23,8 +23,6 @@ void main(){
 }`
 const shield = /* glsl */ `
 varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec2 vUv; uniform float uTime, uK;
-${hash}
-${noise3}
 void main(){
   vec3 n = normalize(vN), V = normalize(cameraPosition - vW);
   float f = pow(max(1. - abs(dot(n, V)), 0.), 3.);

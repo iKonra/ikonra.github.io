@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { degrade, prefersReducedMotion, useTier } from '../lib/perf'
 import Atlas from './atlas/Atlas'
@@ -13,6 +13,7 @@ import Earth from './Earth'
 import Env from './Env'
 import Galaxy from './Galaxy'
 import Meteors from './Meteors'
+import { bakeNoise } from './noise'
 import Nebula from './Nebula'
 import NebulaLayers from './NebulaLayers'
 import Pipeline from './Pipeline'
@@ -76,6 +77,13 @@ function RedrawOnScroll() {
   return null
 }
 
+/** El volumen de ruido que leen casi todos los shaders: se hornea antes del primer dibujo. */
+function Noise() {
+  const gl = useThree(s => s.gl)
+  useLayoutEffect(() => bakeNoise(gl), [gl])
+  return null
+}
+
 function Resolution({ dpr }: { dpr: (w: number, h: number) => number }) {
   const setDpr = useThree(s => s.setDpr)
   const size = useThree(s => s.size)
@@ -110,6 +118,7 @@ export default function Universe({ title, screen }: { title: string; screen: Scr
       >
         <Resolution dpr={dpr} />
         <Rig still={still} />
+        <Noise />
         <Env />
         <Sky q={q} />
         <Streaks q={q} />

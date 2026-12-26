@@ -2,11 +2,12 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { tex } from '../assets'
-import { hash, noise3, planetVertex } from '../glsl'
+import { hash, noise3, noiseGrad, planetVertex } from '../glsl'
 import { J, worldColors } from '../journey'
 import { ribbons, ribbonVertex } from '../ribbons'
 import { U, mulberry } from '../shared'
 import { Atmosphere, Slot, type WorldState } from './common'
+import { N } from '../noise'
 
 // Tricapi: un planeta de noche cubierto de señales. 130 arcos de luz (las 130 líneas de WhatsApp) convergen en un punto
 // y suben hasta la medalla con el logo.
@@ -19,13 +20,13 @@ varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec2 vUv;
 uniform vec3 uLight, uLightColor, uHub; uniform float uTime, uK; uniform int uOct;
 ${hash}
 ${noise3}
+${noiseGrad}
 void main(){
   vec3 n = normalize(vN), V = normalize(cameraPosition - vW), p = normalize(vL);
   float h = fbm(p * 1.6 + 4., uOct + 2), land = smoothstep(-.03, .05, h);
   float det = fbm(p * 11., uOct);
   // relieve
-  vec3 b = vec3(fbm(p * 7. + vec3(.02, 0., 0.), 3), fbm(p * 7. + vec3(0., .02, 0.), 3), fbm(p * 7. + vec3(0., 0., .02), 3)) - fbm(p * 7., 3);
-  n = normalize(n - b * 2.4 * land);
+  if(land > .001) n = normalize(n - fbmGrad(p * 7., 3).xyz * (.02 * 2.4) * land);
   vec3 alb = mix(vec3(.014, .018, .028), mix(vec3(.10, .060, .040), vec3(.20, .12, .075), det + .5), land);
   float d = max(dot(n, uLight), 0.), soft = smoothstep(-.25, .6, dot(n, uLight));
   vec3 col = alb * (uLightColor * d * 2.6 + vec3(.05, .05, .08));
@@ -139,7 +140,7 @@ export default function Tricapi({ detail }: { detail: number }) {
     const k = { value: 0 }
     return {
       k, center: { value: new THREE.Vector3() },
-      planet: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: planet, uniforms: { uLight: U.light, uLightColor: U.lightColor, uTime: U.time, uK: k, uHub: { value: HUB }, uOct: { value: detail } } }),
+      planet: new THREE.ShaderMaterial({ vertexShader: planetVertex, fragmentShader: planet, uniforms: { uNoise: N, uLight: U.light, uLightColor: U.lightColor, uTime: U.time, uK: k, uHub: { value: HUB }, uOct: { value: detail } } }),
       arcs: new THREE.ShaderMaterial({ vertexShader: ribbonVertex, fragmentShader: arc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: U.time, uK: k, uRes: U.res, uWidth: { value: 2 }, uCenter: { value: new THREE.Vector3() } } }),
       beam: new THREE.ShaderMaterial({ vertexShader: uvVertex, fragmentShader: beam, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: U.time, uK: k } }),
       geo: arcsGeometry(),
