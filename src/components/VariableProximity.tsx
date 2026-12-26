@@ -44,24 +44,34 @@ export default function VariableProximity({ text, radius = 260, from = 380, to =
     if (drift) { spread(); document.fonts?.ready.then(spread) }
     const fine = matchMedia('(hover: hover) and (pointer: fine)').matches
     let px = -9999, py = -9999, raf = 0, inView = true
-    const current = letters.map(() => from)
+    const current = letters.map(() => from), shown = letters.map(() => from)
+    // cada peso distinto obliga a volver a dibujar la letra: de a escalones chicos se ve igual y el navegador reutiliza las que ya tiene
+    const STEP = fine ? 2 : 10
+    let last = 0
 
     const frame = (time: number) => {
       raf = 0
       let pending = false
+      // la ondulación es lenta: con 30 cambios por segundo alcanza
+      if (!fine && time - last < 30) { if (inView) raf = requestAnimationFrame(frame); return }
+      const ease = fine ? 0.18 : 1 - Math.pow(0.82, Math.min((time - last) / 16.7, 6))
+      last = time
+      // primero se mide todo y después se escribe: intercalado, cada letra obligaba a recalcular la página
+      const boxes = fine ? letters.map(l => l.getBoundingClientRect()) : null
       letters.forEach((l, i) => {
         let target: number
-        if (fine) {
-          const r = l.getBoundingClientRect()
+        if (boxes) {
+          const r = boxes[i]
           const d = Math.hypot(px - (r.left + r.width / 2), py - (r.top + r.height / 2))
           const f = Math.max(0, 1 - d / radius)
           target = from + (to - from) * f * f * (3 - 2 * f)
         } else {
           target = from + (to - from) * (0.5 + 0.5 * Math.sin(time / 700 - i * 0.45))
         }
-        current[i] += (target - current[i]) * 0.18
+        current[i] += (target - current[i]) * ease
         if (Math.abs(target - current[i]) > 0.5) pending = true
-        l.style.fontVariationSettings = `'wght' ${current[i].toFixed(0)}`
+        const w = Math.round(current[i] / STEP) * STEP
+        if (w !== shown[i]) { shown[i] = w; l.style.fontVariationSettings = `'wght' ${w}` }
       })
       // Sigue animando mientras queden letras en camino, o siempre en modo ondulación
       if (inView && (pending || !fine)) raf = requestAnimationFrame(frame)

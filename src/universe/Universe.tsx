@@ -37,7 +37,7 @@ const SCALES = [1, 0.86, 0.74, 0.64]
 
 /** Mide los fps. Si el equipo no los sostiene baja la resolución de a poco, y la recupera cuando vuelve a sobrar;
  *  solo si ni así alcanza, pasa al nivel liviano. Un bajón pasajero no deja la página fea para siempre. */
-function Watchdog({ step, setStep }: { step: number; setStep: (n: number) => void }) {
+function Watchdog({ step, setStep, floor }: { step: number; setStep: (n: number) => void; /** Por debajo de estos fps se baja la resolución. */ floor: number }) {
   const s = useRef({ time: 0, frames: 0, warm: 5, slow: 0, good: 0, ups: 0 })
   useFrame((_, delta) => {
     const m = s.current
@@ -51,7 +51,7 @@ function Watchdog({ step, setStep }: { step: number; setStep: (n: number) => voi
     const fps = m.frames / m.time
     m.time = 0
     m.frames = 0
-    m.slow = fps < 40 ? m.slow + 1 : 0
+    m.slow = fps < (step >= SCALES.length - 1 ? 40 : floor) ? m.slow + 1 : 0
     m.good = fps > 56 ? m.good + 1 : 0
     const last = step >= SCALES.length - 1
     if (m.slow >= (last ? 6 : 2) && (!last || fps < 30)) {
@@ -59,6 +59,37 @@ function Watchdog({ step, setStep }: { step: number; setStep: (n: number) => voi
       if (last) degrade(); else setStep(step + 1)
     } else if (step > 0 && m.good >= 8 && m.ups < 3) { m.good = 0; m.warm = 1.5; m.ups++; setStep(step - 1) }
   })
+  return null
+}
+
+/** Marca el paso de los cuadros. En una pantalla de 120 Hz, un celular que no llega a 120 entrega cuadros desparejos (8 ms, 17, 8, 25…)
+ *  y eso se ve como un tironeo aunque el promedio sea alto. Si no los sostiene, se dibuja un cuadro sí y uno no: 60 parejos,
+ *  y la mitad de calor (que es lo que después obliga al equipo a bajar la velocidad). */
+function Pace({ adapt }: { adapt: boolean }) {
+  const advance = useThree(s => s.advance), clock = useThree(s => s.clock)
+  useEffect(() => {
+    let raf = 0, drawn = 0, prev = 0, half = false, from = 0, ticks = 0, short = 0, late = 0
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      if (adapt && !half && J.warm) {
+        const d = now - prev
+        if (d > 120 || !from) { from = now; ticks = short = 0 } else { ticks++; if (d < 10) short++ }
+        if (now - from >= 1000) {
+          late = short > 5 && ticks < 105 ? late + 1 : 0
+          half = late >= 3
+          from = now; ticks = short = 0
+        }
+      }
+      prev = now
+      if (half && now - drawn < 11.5) return
+      // sin esto, el primer cuadro creería que pasaron todos los segundos que tardó en abrir la página
+      if (!drawn) clock.elapsedTime = now / 1000
+      drawn = now
+      advance(now / 1000)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [advance, clock, adapt])
   return null
 }
 
@@ -98,19 +129,13 @@ export default function Universe({ title, screen }: { title: string; screen: Scr
   const q = useMemo(() => quality(tier, mobile), [tier, mobile])
   const [step, setStep] = useState(0)
   const dpr = useMemo(() => (w: number, h: number) => Math.min(q.maxDpr, devicePixelRatio || 1, Math.sqrt(q.maxPixels / Math.max(1, w * h))) * SCALES[step], [q, step])
-  const [hidden, setHidden] = useState(false)
-
-  useEffect(() => {
-    const on = () => setHidden(document.hidden)
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
+  const calm = tier === 2 || still
 
   return (
     <div className="universe" aria-hidden>
       <Canvas
         flat
-        frameloop={hidden ? 'never' : tier === 2 || still ? 'demand' : 'always'}
+        frameloop={calm ? 'demand' : 'never'}
         dpr={dpr(innerWidth, innerHeight)}
         camera={{ fov: 45, near: 0.1, far: 900, position: [0, 30, 92] }}
         gl={{ antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' }}
@@ -141,7 +166,7 @@ export default function Universe({ title, screen }: { title: string; screen: Scr
         <Tunnel />
         <Ship />
         <Pipeline q={q} />
-        {tier === 2 || still ? <RedrawOnScroll /> : <Watchdog step={step} setStep={setStep} />}
+        {calm ? <RedrawOnScroll /> : <><Watchdog step={step} setStep={setStep} floor={mobile ? 50 : 40} /><Pace adapt={mobile} /></>}
       </Canvas>
     </div>
   )

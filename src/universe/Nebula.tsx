@@ -101,7 +101,10 @@ export default function Nebula({ q }: { q: Quality }) {
   const puffs = useMemo(() => makePuffs(q.puffs), [q.puffs])
   const geo = useMemo(() => {
     const g = new THREE.InstancedBufferGeometry()
-    const p = new THREE.PlaneGeometry(1, 1)
+    // octógono en vez de cuadrado: las esquinas de las nubes están vacías y son un sexto de los píxeles
+    const p = new THREE.CircleGeometry(0.5 / Math.cos(Math.PI / 8), 8, Math.PI / 8)
+    const uv = p.getAttribute('uv'), xy = p.getAttribute('position')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, xy.getX(i) + 0.5, xy.getY(i) + 0.5)
     g.setAttribute('position', p.getAttribute('position'))
     g.setAttribute('uv', p.getAttribute('uv'))
     g.setIndex(p.getIndex())

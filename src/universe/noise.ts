@@ -10,10 +10,12 @@ export const N = { value: null as THREE.Texture | null }
 
 /** Un volumen que se dibuja por rebanadas en la GPU. `body` define `vec4 voxel(vec3 u)`, con u en 0…1.
  *  `slices(n)` hornea las próximas n y avisa cuando terminó, para poder repartirlo en varios cuadros. */
-export function volume(gl: THREE.WebGLRenderer, S: number, format: THREE.PixelFormat, wrap: THREE.Wrapping, body: string) {
+export function volume(gl: THREE.WebGLRenderer, S: number, format: THREE.PixelFormat, wrap: THREE.Wrapping, body: string, bits10 = false) {
   const rt = new THREE.WebGL3DRenderTarget(S, S, S, { depthBuffer: false, format, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false })
   const t = rt.texture
   t.wrapS = t.wrapT = t.wrapR = wrap
+  // tres canales de 10 bits en 0…1: la mitad de memoria que medio flotante. three no trae constante para este tipo, pero acepta el nombre
+  if (bits10) { t.type = 'UNSIGNED_INT_2_10_10_10_REV' as unknown as THREE.TextureDataType; t.internalFormat = 'RGB10_A2' }
   const mat = new THREE.ShaderMaterial({
     vertexShader: fsVertex, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { uZ: { value: 0 }, uNoise: N },
     fragmentShader: /* glsl */ `varying vec2 vUv; uniform float uZ; ${body} void main(){ gl_FragColor = voxel(vec3(vUv, uZ)); }`,

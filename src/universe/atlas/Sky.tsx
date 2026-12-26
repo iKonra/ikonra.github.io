@@ -20,6 +20,8 @@ export const AS = {
   uAtlasSky: { value: null as THREE.Texture | null },
   uSkyDetail: { value: 1 },
   uNoise: N,
+  /** Un objeto que tapa el cielo del todo: cámara menos su centro, y hasta qué distancia de su centro tapa. Ahí la cúpula no se calcula. */
+  uBlind: { value: new THREE.Vector4() },
   /** Hacia dónde mira la portada: ahí están los pilares de polvo. */
   uPortal: { value: atlasViews[0].clone() },
 }
@@ -113,11 +115,15 @@ const domeVertex = /* glsl */ `
 varying vec3 vDir;
 void main(){ vDir = position; vec4 p = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); gl_Position = p.xyww; }`
 const domeFragment = /* glsl */ `
-uniform float uI; varying vec3 vDir;
+uniform float uI; uniform vec4 uBlind; varying vec3 vDir;
 ${hash}
 ${noise3}
 ${atlasSky}
-void main(){ gl_FragColor = vec4(atlasSkyAt(normalize(vDir)) * uI, 1.); }`
+void main(){
+  vec3 d = normalize(vDir);
+  if(uBlind.w > 0. && length(uBlind.xyz + d * max(-dot(uBlind.xyz, d), 0.)) < uBlind.w){ gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  gl_FragColor = vec4(atlasSkyAt(d) * uI, 1.);
+}`
 
 // Estrellas brillantes: núcleo, halo y los seis destellos del espejo hexagonal (más dos chicos horizontales)
 const starVertex = /* glsl */ `
@@ -219,6 +225,7 @@ export default function AtlasSky({ q }: { q: Quality }) {
     return () => { p.out.dispose(); p.tmp.forEach(t => t.dispose()); p.nm.dispose(); p.cm.dispose() }
   }, [p, gl, invalidate])
 
+  useFrame(() => { AS.uBlind.value.w = 0 }, -6)
   useFrame(() => {
     // un mapa por frame, para no trabar la página
     if (p.ready && baked.current <= maps.length) {

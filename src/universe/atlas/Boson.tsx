@@ -52,7 +52,7 @@ export default function Boson({ i, q }: { i: number; q: Quality }) {
   const mat = useShell(fragment, {}, { STEPS: q.detail >= 5 ? 44 : 26 })
   useFrame(() => { mat.uniforms.uFade.value = state.k })
   return (
-    <Stop i={i} state={state}>
+    <Stop i={i} state={state} solid={() => R * 0.7}>
       <mesh geometry={sphere()} material={mat} scale={R} renderOrder={6} />
     </Stop>
   )

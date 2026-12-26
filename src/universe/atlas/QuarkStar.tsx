@@ -25,7 +25,7 @@ ${noise3}
 vec4 voxel(vec3 u){
   vec3 q = u * 2. - 1.;
   vec3 w = q * 2.6 + vec3(vnoise(q * 1.7), vnoise(q * 1.7 + 5.2), vnoise(q * 1.7 + 9.4)) * .9;
-  return vec4(vnoise(w * 1.9), vnoise(w * 4.3 + 3.), vnoise(w * 1.2), 1.);
+  return vec4(vec3(vnoise(w * 1.9), vnoise(w * 4.3 + 3.), vnoise(w * 1.2)) * .5 + .5, 1.);
 }`
 
 const fragment = /* glsl */ `
@@ -48,15 +48,13 @@ void main(){
   float A = dot(ds, ds), Bq = dot(os, ds), h = Bq * Bq - A * (dot(os, os) - 1.);
   vec3 em = vec3(0.); float tr = 1.;
   if(h > 0. && uBaked > .5){
-    // el velo azul deriva apenas
-    vec3 drift = vec3(.5, .5 + .05 * sin(uTime * .048), .5);
     float sq = sqrt(h), t0 = max((-Bq - sq) / A, 0.), t1 = (-Bq + sq) / A;
     if(t1 > 0.){
       float dt = (t1 - t0) / float(STEPS), j = hash21(gl_FragCoord.xy + fract(uTime * 3.) * 31.);
       for(int i = 0; i < STEPS; i++){
         vec3 p = o + rd * (t0 + (float(i) + j) * dt), q = p * S;
         float r = length(q);
-        vec4 v = textureLod(uField, q * .5 + .5, 0.);
+        vec3 v = textureLod(uField, q * .5 + .5, 0.).rgb * 2. - 1.;
         float n1 = 1. - abs(v.r), n2 = 1. - abs(v.g);
         float fil = pow(n1, 20.) * 1.5 + pow(n2, 26.) * 1.;
         float shell = smoothstep(.36, .8, r) * smoothstep(1., .85, r);
@@ -65,7 +63,7 @@ void main(){
         vec3 fc = mix(vec3(.55, 1., .35), vec3(1., .16, .05), smoothstep(.35, .75, r + n2 * .2));
         fc = mix(fc, vec3(1., .55, .16), smoothstep(.75, 1., n1) * .5);
         // el sincrotrón: velo azulado y fibroso, más blanco cerca de la estrella
-        float wisp = 1. - abs(textureLod(uField, q * .5 + drift, 0.).b); wisp *= wisp; wisp *= wisp;
+        float wisp = 1. - abs(v.b); wisp *= wisp; wisp *= wisp;
         float syn = exp(-r * r * 3.2) * (.25 + .75 * wisp);
         vec3 sc = mix(vec3(.24, .36, 1.), vec3(.72, .78, 1.), exp(-r * r * 14.));
         em += (fc * fd * 4.6 + sc * syn * .75) * dt * tr * .028;
@@ -119,7 +117,7 @@ export default function QuarkStar({ i, q }: { i: number; q: Quality }) {
   const mat = useShell(fragment, { uField: fieldU, uBaked: baked, uSpin: { value: spin }, uMag: { value: mag }, uAxis: { value: axis } }, { STEPS: q.detail >= 5 ? 48 : 28 })
   const ref = useMemo(() => new THREE.Vector3(1, 0, 0).applyMatrix4(tilt), [])
   useEffect(() => {
-    const v = volume(gl, VOL, THREE.RGBAFormat, THREE.ClampToEdgeWrapping, field)
+    const v = volume(gl, VOL, THREE.RGBAFormat, THREE.ClampToEdgeWrapping, field, true)
     void started.then(() => compilePass(gl, v.scene, v.cam, v.rt)).then(() => { vol.current = v; invalidate() })
     return () => { vol.current = null; fieldU.value = null; baked.value = 0; v.dispose() }
   }, [gl, invalidate, fieldU, baked])
@@ -134,7 +132,7 @@ export default function QuarkStar({ i, q }: { i: number; q: Quality }) {
     mag.copy(ref).applyAxisAngle(axis, a).multiplyScalar(Math.sin(0.7)).addScaledVector(axis, Math.cos(0.7)).normalize()
   })
   return (
-    <Stop i={i} state={state}>
+    <Stop i={i} state={state} solid={() => R * 0.86}>
       <mesh geometry={sphere(32, 20)} material={mat} scale={R} renderOrder={6} />
     </Stop>
   )
